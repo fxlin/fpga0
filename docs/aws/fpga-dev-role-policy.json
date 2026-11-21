@@ -1,0 +1,32 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "S3BucketDiscovery",
+      "Effect": "Allow",
+      "Action": ["s3:ListAllMyBuckets", "s3:GetBucketLocation"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "S3AfiBucket",
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket", "s3:PutObject", "s3:GetObject"],
+      "Resource": [
+        "arn:aws:s3:::YOUR-AFI-BUCKET",
+        "arn:aws:s3:::YOUR-AFI-BUCKET/*"
+      ]
+    },
+    {
+      "Sid": "AfiCreateAndDescribe",
+      "Effect": "Allow",
+      "Action": ["ec2:CreateFpgaImage", "ec2:DescribeFpgaImages"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "F2RegionDiscoveryUsedByCreateAfiPy",
+      "Effect": "Allow",
+      "Action": ["ec2:DescribeInstanceTypeOfferings"],
+      "Resource": "*"
+    }
+  ]
+}

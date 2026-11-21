@@ -1,0 +1,9 @@
+numpy>=1.26
+# --- optional: open-source fallback (simulate without AMD tools; verify the Lab 9 host driver)
+cocotb>=2.0
+pytest>=8
+# --- optional: extras/opensource_synth (Yosys + nextpnr as WebAssembly, any OS)
+yowasp-yosys
+yowasp-nextpnr-ecp5
+# --- optional: retrain the Lab 5 model
+# jax

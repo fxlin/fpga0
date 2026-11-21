@@ -1,0 +1,93 @@
+# Lab 7 · The GEMV engine in Vitis HLS
+
+**Goal:** rebuild Lab 3's W4A8 GEMV engine in C++ with Vitis HLS and compare it with your
+hand-written RTL on equal terms: same numerics, same beat format, same golden vectors. This is
+how two of the three academic FPGA-LLM accelerators from the reading list were built.
+
+## Run
+
+```bash
+./run_csim_gcc.sh          # C simulation with plain g++ (no Vitis needed): checks the algorithm
+./run_hls.sh csim          # same, inside Vitis
+./run_hls.sh csynth        # C++ -> RTL: latency, initiation interval (II), resource estimates
+./run_hls.sh cosim         # C/RTL co-simulation: the C testbench drives the generated RTL in xsim
+./run_hls.sh impl          # Vivado synthesis + P&R of the generated RTL: real timing
+./run_hls.sh package       # export as a Vivado IP
+PART=xcvu47p-fsvh2892-2-e ./run_hls.sh csynth    # on AWS: F2's device
+```
+
+C simulation output (verified with g++; Vitis csim prints the same):
+
+```
+test  0: N= 35 K=192 G=64  bit-exact
+...
+test 12: N=256 K=256 G=32  bit-exact
+TEST PASSED
+```
+
+`run_hls.sh` uses the Vitis 2025.2 command-line flow: `v++ -c --mode hls` for synthesis and
+`vitis-run --mode hls --csim/--cosim/--impl/--package` for the rest, driven by a config file
+(`hls_config.cfg.in`, rendered to `build/hls_config.cfg` with your part and paths). Open that file
+in the Vitis IDE if you prefer a GUI.
+
+## Read
+
+1. [`src/gemv_hls.h`](src/gemv_hls.h), [`src/gemv_hls.cpp`](src/gemv_hls.cpp): **51 lines of code**,
+   vs 161 for [`gemv_w4a8.sv`](../lab3_gemv/rtl/gemv_w4a8.sv).
+2. [`tb/tb_gemv_hls.cpp`](tb/tb_gemv_hls.cpp): reads Lab 3's `.hex` vectors. One testbench serves
+   both C simulation and co-simulation: that's the main productivity win of HLS verification.
+
+## How the RTL concepts map to HLS
+
+| Lab 3 RTL | Here | Notes |
+|---|---|---|
+| pipeline stages S1–S5, one beat per clock | `#pragma HLS PIPELINE II=1` on the beat loop | HLS picks the stages; the csynth report shows how many |
+| P multipliers + adder tree | `for p < P` with `#pragma HLS UNROLL` | the loop becomes P copies of hardware, as in RTL |
+| `w_valid`/`w_ready`, `y_valid`/`y_ready` | `hls::stream` + `INTERFACE axis` | AXI-Stream: TDATA/TVALID/TREADY |
+| `act_mem` + its read port | `act[MAX_KB]` + `INTERFACE ap_memory` | a RAM port (address, enable, data) |
+| `kb_cnt`, `gb_cnt` counters | `b`, `g` variables | why one flat loop: see below |
+| `cfg_kb`, `cfg_gb` inputs | scalar arguments, `ap_none` | |
+| `clear` + "done when rows are out" | `ap_ctrl_hs`: `ap_start`, `ap_done`, `ap_idle` | HLS adds the block-level handshake |
+
+**Why one flat loop, not `for row { for beat {...} }`?** A pipelined inner loop drains at the end
+of every row before the next row starts. For the model's short rows (K/P = 4 beats) and a pipeline
+depth of ~5 cycles, that would more than halve throughput. Writing it as one loop with counters is exactly what the RTL
+does with `kb_cnt`/`gb_cnt`. (`#pragma HLS LOOP_FLATTEN` can sometimes do this for you; exercise 1.)
+
+**Loop-carried dependencies.** `acc` and `psum` are read and written every iteration. II=1 is
+possible because each update is a single add per cycle. If you wrote a long chain on them (say
+a multiply *and* an add on `acc` every cycle), HLS would report II > 1 and tell you which
+variable caused it. That message is the most important thing in a csynth log.
+
+## What to look at in the reports
+
+After `csynth`, find `*_csynth.rpt` under `build/hls/` (the script prints the path):
+- **Performance**: the `BEATS` loop's achieved **II** (target 1), iteration latency (= pipeline
+  depth), and trip count. If II isn't 1, find the "II violation" message in the log.
+- **Resources**: DSP, LUT, FF, BRAM estimates. Compare with Lab 3's `run_impl.sh` numbers.
+  csynth numbers are estimates; `./run_hls.sh impl` gives post-route truth.
+- **Interfaces**: `w_in` as AXI-Stream with an 80-bit TDATA, `act` as a memory port, plus
+  `ap_start/ap_done/ap_idle/ap_ready`.
+
+After `cosim`, the co-simulation report gives *measured* latency and II from the RTL run.
+
+Fill in this comparison (Lab 3 numbers from `../lab3_gemv/run_impl.sh` at the same part/period):
+
+| | hand RTL (Lab 3) | HLS (this lab) |
+|---|---|---|
+| lines of code (non-comment) | 161 | 51 |
+| pipeline depth (cycles) | 6 | |
+| II | 1 | |
+| DSP / LUT / FF (post-route) | | |
+| WNS at 4 ns | | |
+
+## Exercises
+
+1. **Nested loops.** Rewrite the beat loop as `for row` / `for beat` with `PIPELINE` on the inner
+   loop. Re-run csynth and cosim: how many cycles does the 256×256 test take now? Then try
+   `LOOP_FLATTEN` and see if HLS recovers.
+2. **Clock target.** Change `clock=4` to `clock=2.5` in `hls_config.cfg.in`. What happens to the
+   pipeline depth and the resource estimate? This is HLS doing Lab 6's pipelining for you.
+3. **Remove the UNROLL.** What II does HLS achieve now, and why?
+4. **Lab 2 in HLS.** Write the streaming dot product (`dot_stream.sv`) as an HLS function with
+   `hls::stream` in and out, `last` handling included. Which RTL detail was hardest to express?

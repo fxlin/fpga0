@@ -1,0 +1,19 @@
+# Vitis HLS component configuration for the Lab 8 kernel (Vitis 2025.2 command-line flow).
+# run_hls.sh renders this template to build/hls_config.cfg. Comments on their own lines only.
+part=@PART@
+
+[hls]
+# Vivado IP with AXI4 master (m_axi) + AXI-Lite (s_axilite) ports, usable in IP Integrator
+flow_target=vivado
+# 4 ns = 250 MHz
+clock=4
+syn.file=@LAB@/src/llm_kernel.cpp
+syn.top=llm_gemv_kernel
+tb.file=@LAB@/tb/tb_llm_kernel.cpp
+tb.cflags=-I@LAB@/../../common/hls_tb
+# Lab 5's trace: weights + every GEMV call of a 67-token generation
+tb.file=@LAB@/../lab5_tinyllm/build/vectors/weights.hex
+tb.file=@LAB@/../lab5_tinyllm/build/vectors/calls.hex
+tb.file=@LAB@/../lab5_tinyllm/build/vectors/act.hex
+tb.file=@LAB@/../lab5_tinyllm/build/vectors/expected.hex
+package.output.format=ip_catalog

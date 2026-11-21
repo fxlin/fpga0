@@ -1,0 +1,21 @@
+# Vitis HLS component configuration (Vitis 2025.2 command-line flow).
+# run_hls.sh renders this template to build/hls_config.cfg, substituting the part name and this
+# lab's absolute path. Comments must be on their own lines (not after a value).
+part=@PART@
+
+[hls]
+# produce a Vivado IP (flow_target=vitis would produce a Vitis kernel .xo instead)
+flow_target=vivado
+# target clock period in ns: 4 ns = 250 MHz, the AWS F2 shell's main clock
+clock=4
+syn.file=@LAB@/src/gemv_hls.cpp
+syn.top=gemv_w4a8_hls
+tb.file=@LAB@/tb/tb_gemv_hls.cpp
+tb.cflags=-I@LAB@/../../common/hls_tb
+# golden vectors from Lab 3, made available in the simulation directory
+tb.file=@LAB@/../lab3_gemv/build/vectors/tests.hex
+tb.file=@LAB@/../lab3_gemv/build/vectors/act.hex
+tb.file=@LAB@/../lab3_gemv/build/vectors/beats.hex
+tb.file=@LAB@/../lab3_gemv/build/vectors/expected.hex
+# what --package exports: an IP for Vivado's IP catalog
+package.output.format=ip_catalog
