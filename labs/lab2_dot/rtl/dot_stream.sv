@@ -21,6 +21,11 @@ module dot_stream #(
     output logic                in_ready,
     input  logic [8*P-1:0]      in_a,           // lane p = in_a[8p +: 8], signed int8
     input  logic [8*P-1:0]      in_b,
+    // in_last marks the last BEAT of a vector. The
+    // stream is just an endless sequence of beats; a K-element dot product spans ceil(K/P)
+    // of them, and in_last=1 on the final one is the only framing. The flag rides down the
+    // pipeline with its beat (s1_last, s2_last) so S3 knows when to emit and clear the
+    // accumulator -- even when stalls and bubbles shift beats in time (README exercise 4).
     input  logic                in_last,
     // output stream
     output logic                out_valid,
@@ -38,6 +43,17 @@ module dot_stream #(
 
     // ------------------------------------------------------------------ S1: multiply
     logic                 s1_valid, s1_last;
+    // A multiplier is just combinational logic, so LUTs can build one: partial products
+    // (small AND/sign functions, one LUT6 each) summed on the CARRY8 carry chains. An 8x8
+    // signed multiply is ~40-60 LUTs and meets 300+ MHz; cost grows ~quadratically with
+    // operand width, which is why wide multiplies belong in DSP48E2s (27x18 hard multiplier)
+    // instead -- see Lab 3's 24x16 scale multiply, the one DSP in that engine. Here even
+    // without the attribute Vivado judges 8x8 too small for a DSP and uses LUTs anyway.
+    //
+    // use_dsp = "no" is therefore not about avoiding DSPs: it stops Vivado's DSP inference
+    // from rebuilding "products into an adder tree" as a multiply-accumulate chain of P-1
+    // adders (see Concepts in the README); with it the tree below stays a tree.
+    (* use_dsp = "no" *)
     logic [P-1:0][PW-1:0] s1_prod;              // packed array: P products of PW bits each
 
     always_ff @(posedge clk) begin
@@ -46,8 +62,10 @@ module dot_stream #(
         end else if (advance) begin
             s1_valid <= in_valid;               // a bubble (in_valid=0) flows down the pipe too
             s1_last  <= in_last;
-            for (int p = 0; p < P; p++) begin
-                s1_prod[p] <= PW'($signed(in_a[8*p +: 8]) * $signed(in_b[8*p +: 8]));
+            for (int p = 0; p < P; p++) begin       // fxl: multiply each lane, using nonblocking <=
+                // fxl: below, the logic and its output register in one statement 
+                //  righthand-side is a combinational signed 8×8→16 multiplier.
+                s1_prod[p] <= PW'($signed(in_a[8*p +: 8]) * $signed(in_b[8*p +: 8]));  
             end
         end
     end
@@ -58,12 +76,15 @@ module dot_stream #(
     // The loops below are unrolled at elaboration time; they describe P-1 adders, not a program.
     logic signed [TW-1:0] t [P];               // scratch, written and read in this block only
     logic signed [TW-1:0] tree_sum;
+    // fxl: always_comb - a fixed web of wires and adders. loop unrolled into physical adders
     always_comb begin
-        for (int p = 0; p < P; p++) t[p] = TW'($signed(s1_prod[p]));        // sign-extend PW -> TW
-        for (int l = 0; l < LOGP; l++)
+        for (int p = 0; p < P; p++) t[p] = TW'($signed(s1_prod[p]));        // widen bits: sign-extend PW -> TW
+        for (int l = 0; l < LOGP; l++)  // fxl: 3 levels of pairwise adds...
+        // fxl: Blocking assignments (=). Each read sees the value most recently assigned within this same evaluation, 
+        //      so level 1's t[0]+t[1] really takes level 0's pair sums. That's how the levels chain.
             for (int i = 0; i < (P >> (l + 1)); i++)
                 t[i] = t[2*i] + t[2*i+1];       // in place: slot i is reused once its value is consumed
-        tree_sum = t[0];
+        tree_sum = t[0];     // fxl: root of tree
     end
 
     logic                  s2_valid, s2_last;

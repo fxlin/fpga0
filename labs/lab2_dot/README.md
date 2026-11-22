@@ -8,6 +8,15 @@ datapath has: a **pipeline** and **valid/ready flow control with backpressure**.
                     valid/ready                                                       valid/ready
 ```
 
+A **beat** is one valid/ready transfer, and each beat carries P **(a, b) pairs** of int8 packed
+into the wide `in_a`/`in_b` buses (pair p is `in_a[8p +: 8]` with `in_b[8p +: 8]`), so accepting
+one beat per cycle does P MACs/cycle. 
+
+**S1–S3** are the three pipeline stages a beat flows
+through — multiply, adder tree, accumulate — one register stage each: 3 cycles of latency,
+1 beat/cycle of throughput.
+
+
 ## Run
 
 ```bash
@@ -29,6 +38,11 @@ TEST PASSED
 Then the producer and consumer `initial` blocks in [`tb/tb_dot.sv`](tb/tb_dot.sv): two
 concurrent processes, just like two pieces of hardware talking over a stream.
 
+[`test_dot.py`](test_dot.py) is the same testbench in Python (cocotb, optional): `drive()` is the
+producer, `monitor()` the consumer, and numpy's `np.dot` supplies the expected results. It runs
+P = 4, 8 and 16 under Verilator and adds a no-stall test that asserts more than 0.95 beats/cycle.
+Run it from the repo root with `pytest labs/lab2_dot`.
+
 ## Concepts
 
 **Lanes.** Each beat carries P (a, b) pairs packed into one wide vector (`in_a[8p +: 8]` is lane
@@ -38,6 +52,23 @@ FPGA at 300 MHz compete with a 2 GHz processor.
 **Adder tree.** Summing P products in a chain is P-1 adders deep; a balanced tree is log2(P).
 At P=16 that's 4 adder delays instead of 15. The tree is written as an `always_comb` that
 reduces pairs level by level: the `for` loops are unrolled into P-1 physical adders.
+
+**Vivado can turn the adder tree into a chain.** Measured on the KU5P at a 4 ns target (Vivado 2025.2;
+all multipliers are built from LUTs, 0 DSPs):
+
+| P | LUT | FF | WNS | Fmax est. | logic levels on the critical path |
+|---|---|---|---|---|---|
+| 8 | 636 | 216 | +1.453 ns | 393 MHz | 9 |
+| 16 | 1,206 | 345 | +0.776 ns | 310 MHz | 12 |
+| 16, without `use_dsp = "no"` | 1,332 | 345 | −2.577 ns | 152 MHz | 32 |
+
+The last row is the same RTL minus one attribute on `s1_prod`. Vivado's DSP inference recognizes
+"products feeding an adder tree" as a multiply-accumulate pattern and restructures it into a
+cascade, one product added per stage, which is how you would chain DSP slices. It then decides an
+8×8 multiply is too small for a DSP and builds everything from LUTs, but keeps the cascade:
+P−1 = 15 adders in a row instead of 4 levels. `(* use_dsp = "no" *)` on the products switches the
+inference off and the tree survives as written. The RTL was a balanced tree all along; only the
+timing report showed what was built.
 
 **Pipelining.** Three register stages: multiply → tree → accumulate. Each beat takes 3 cycles to
 get through (latency), but a new beat enters every cycle (throughput 1). Why 727 cycles for

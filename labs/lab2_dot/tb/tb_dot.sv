@@ -14,6 +14,7 @@ module tb #(
     parameter int READY_PCT  = 60      // consumer is ready with this probability
 );
     logic               clk = 1'b0, rst = 1'b1;
+    // fxl: below - wired to DUT
     logic               in_valid = 1'b0, in_ready, in_last = 1'b0;
     logic [8*P-1:0]     in_a = '0, in_b = '0;
     logic               out_valid, out_ready = 1'b0;
