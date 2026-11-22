@@ -34,7 +34,8 @@ Consequences that shape everything:
 
 For an LLM engine, three numbers dominate: **DSP count** (multipliers), **on-chip SRAM**
 (activations, KV tiles, buffers), and **external memory bandwidth** (weights). LUTs are the
-glue, and also a source of multipliers for very low-bit math (Lab 6 measures that).
+glue, and also a source of multipliers for very low-bit math (Lab 6 measures that). The memory
+blocks get their own doc: [05-fpga-memory.md](05-fpga-memory.md).
 
 The DSP numbers are worth internalizing. A DSP48E2 (UltraScale+) computes `P = A*B + C` with a
 27×18 multiplier and a **48-bit** accumulator. That's why Lab 3's accumulator is 48 bits: that
@@ -73,6 +74,12 @@ That slowest path is the **critical path**, and it sets Fmax.
    └────┘                                └────┘
 ```
 
+**FF vs register.** A flip-flop (FF) stores 1 bit, captured at the clock edge. A register is a
+group of flip-flops sharing a clock and storing a multi-bit value: a 16-bit register is 16
+flip-flops. The two words are used almost interchangeably, and a 1-bit register is just one
+flip-flop. Vivado's utilization report counts flip-flops in its "CLB Registers" row (Lab 3's
+engine: 528).
+
 ### Pipelining: the most important trick
 
 Cut a long path with a register in the middle: each half is shorter, so the clock can go faster.
@@ -100,6 +107,9 @@ Modules talk through streams. A transfer happens on a clock edge where **both** 
 (producer has data) and `ready` (consumer can take it) are 1. This is the core of AMBA
 AXI-Stream, which nearly every FPGA IP uses.
 
+Module: 
+A module is SystemVerilog's unit of hardware: a named block with input and output ports and, inside, the logic (FFs and combinational logic) that connects them
+
 ```
  clk     _/‾\_/‾\_/‾\_/‾\_/‾\_/‾\_
  valid   ___/‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾\_____
@@ -108,6 +118,9 @@ AXI-Stream, which nearly every FPGA IP uses.
                 ^       ^   ^
                 A moves B waits, B moves
 ```
+to read the diagram:
+signals. "valid/data" driven by producer; "ready" by consumer. 
+data bus. A: bus holds value A; B: bus holds value B. 
 
 Rules: a producer must not drop `valid` or change data until the beat is accepted, and must
 not wait for `ready` before raising `valid`. When the consumer is slow (`ready` low), pressure
@@ -137,7 +150,13 @@ discipline is: **every module gets a testbench and a golden model before you tru
   SystemVerilog module fed by **golden vectors** that Python writes to files, so it runs in any
   simulator (Vivado's xsim by default). For model-in-the-loop tests, the course also uses
   [cocotb](https://www.cocotb.org), which runs Python testbenches against the RTL.
-- **Randomization**: random data, random stalls, random shapes. The bugs live in the corners
+
+  cocotb is a Python library that plugs into the simulator (Verilator here). The simulator still runs the SystemVerilog design, and cocotb hands control back and forth between it and your Python code
+
+  "Model-in-the-loop" means the Python model and the simulated RTL run together, live: the model calls into the hardware simulation while it is executing, instead of having its inputs and outputs recorded to files beforehand.
+
+
+- **Randomization**: random data, random stalls (by producer, consumer..), random shapes. The bugs live in the corners
   (backpressure in the same cycle a row ends, `-128 × -128`, …).
 - **Waveforms**: when a test fails, open the simulation in the Vivado GUI (`xsim <snapshot> -gui`)
   and look at the signals cycle by cycle. This is the hardware equivalent of a debugger.

@@ -1,4 +1,4 @@
-# 04 · AWS from zero: account, guardrails, instances
+# 04 · AWS from zero: account, guardrails, instances, cost
 
 This guide takes you from no AWS account to the setup the course uses:
 
@@ -14,7 +14,7 @@ This guide takes you from no AWS account to the setup the course uses:
 **Time:** about an hour of console work, plus waiting for the two quota approvals (hours to a
 few days). Start steps 1–5 before you need them.
 **Cost of the setup itself:** $0. You pay only for running instances and storage
-([05-aws-cost.md](05-aws-cost.md)).
+([what this course costs](#what-this-course-costs), at the end of this guide: ≈ $34 total).
 
 | Step | What | Needed for | Wait |
 |---|---|---|---|
@@ -33,6 +33,72 @@ few days). Start steps 1–5 before you need them.
 
 Names used throughout: key pair `fpga-dev`, security group `fpga-dev-ssh`, role `fpga-dev-role`,
 bucket `fpga-llm-101-afi-<account-id>`, instances `fpga-dev` and `fpga-run`.
+
+---
+
+## AWS concepts used in this guide
+
+Skip this if you already work in AWS. If you come from GCP or Azure, read at least the
+"project" row: AWS has no such object.
+
+This guide assumes a personal, standalone account that you create yourself in step 1.
+
+### Who you are: the account and three kinds of login
+
+AWS has separate identity systems, and their sign-in pages look alike.
+
+| Identity | What it is | Signs in with | Used here |
+|---|---|---|---|
+| **AWS account** | The container: it owns every resource, gets the bill, and has a 12-digit ID (`123456789012`). It is not a person | — | step 1 |
+| **Root user** | The account's owner identity, created with it. Can do everything, including closing the account, and can't be restricted by IAM policies | the account's email + password | steps 1–2, then never again |
+| **IAM user** | A named identity *inside one account*, with long-lived credentials: a password for the console and, optionally, access keys for the CLI. Has no permissions until a policy grants them | account ID (or alias) + user name + password | `admin`, step 2 |
+| **AWS Builder ID** | A *personal* profile for AWS's developer services: Kiro / Amazon Q Developer, CodeCatalyst, Skill Builder, re:Post, the AWS Community. It is free, belongs to you and not to an employer, and **is not attached to any AWS account** | email + password at `profile.aws.amazon.com` | not used |
+
+One account holds many identities, and each IAM user or role belongs to exactly one account:
+
+```
+AWS account 123456789012
+├── root user                 exactly 1: the account's email
+├── IAM user  admin           ┐
+├── IAM user  alice           ├ 0..many, each with its own password/keys and policies
+├── IAM user  ci-bot          ┘
+└── IAM role  fpga-dev-role   0..many, no credentials, assumed when needed
+```
+
+They all share the account's resources, bill and quotas; what differs is what each one's
+policies allow. An IAM user name is unique only within its account, which is why the IAM-user
+sign-in page asks for the account ID first. This guide creates only `admin` and
+`fpga-dev-role`; `alice` and `ci-bot` are examples.
+
+Two consequences:
+
+- A Builder ID can't launch an instance, see a bill or request a quota. If you made one for an
+  AI coding tool or an AWS training course, you still have to create an AWS account in step 1.
+  The same email address can be used for both; they stay separate logins with separate passwords.
+- On the console sign-in page, choose **Root user** (email) or **IAM user** (account ID + user
+  name) deliberately. "Wrong password" often means the wrong kind of login was picked.
+
+### What you're allowed to do: policies and roles
+
+| Concept | What it is | Used here |
+|---|---|---|
+| **Policy** | A JSON document listing allowed (or denied) API actions on resources, e.g. `s3:PutObject` on one bucket. Everything is denied unless a policy allows it. *Managed* policies are reusable (AWS ships `AdministratorAccess`); *inline* policies belong to one user or role | steps 2, 7 |
+| **IAM role** | An identity with policies but **no password or keys**. Something trusted *assumes* it and receives temporary credentials that expire and rotate automatically. The role's *trust policy* says who may assume it | `fpga-dev-role`, step 7 |
+| **Instance profile** | The wrapper that attaches a role to an EC2 instance. Programs on the instance (the AWS CLI, `create_afi.py`) then get the role's credentials with no configuration | step 9 |
+| **Access key** | A long-lived ID + secret pair for an IAM user, for use outside the console. A leaked key is the usual way accounts get abused for crypto mining, so this guide creates none | — |
+| **ARN** | The full name of any resource: `arn:aws:s3:::my-bucket/*`, `arn:aws:iam::123456789012:role/fpga-dev-role`. Policies refer to resources by ARN | step 7 |
+
+A user is for a person and has standing credentials. A role is for a machine or a temporary
+task and has none. That is why the instances get a role and you get a user.
+
+### Where things live, and what bounds them
+
+| Concept | What it is | Used here |
+|---|---|---|
+| **"Project"** | Doesn't exist in AWS. GCP's project (and Azure's subscription) maps to the **AWS account**: it is the unit of isolation, billing and quotas. Inside one account, resources sit in flat per-region lists; you group them only by naming convention or by **tags** (key/value labels that can also split the bill). Teams that want separate projects create separate accounts | names starting with `fpga-` |
+| **Region / Availability Zone** | A region (`us-east-1`) is an independent copy of AWS in one geographic area; almost every resource belongs to exactly one. An AZ (`us-east-1a`) is one data-center group inside it; a subnet picks the AZ | steps 4, 13 |
+| **Service quota** | A per-account, per-region ceiling on a resource, here vCPUs of running instances. New accounts start low and F instances start at 0 | step 5 |
+| **Console / CLI / CloudShell** | Three front ends to the same APIs: the web console, the `aws` command, and a browser terminal inside the console with `aws` already authenticated as you | throughout |
 
 ---
 
@@ -347,6 +413,68 @@ In `us-east-1` (and EC2 Global View for anything elsewhere):
 
 ---
 
+## What this course costs
+
+Prices are **us-east-1 on-demand, Linux**, as published in November 2026. Check the EC2 pricing
+page before you start; other regions are a little higher.
+
+### Unit prices
+
+| Item | What it's for | Price |
+|---|---|---|
+| `r6i.2xlarge` (8 vCPU, 64 GiB) | development + all builds (recommended) | $0.504 / h |
+| `m6i.2xlarge` (8 vCPU, 32 GiB) | budget development instance | $0.384 / h |
+| `f2.6xlarge` (1 × VU47P FPGA, 24 vCPU, 256 GiB) | Lab 9 hardware runs only | $1.98 / h on-demand; spot ~$0.70 / h (can be interrupted) |
+| `f2.12xlarge` / `f2.48xlarge` (2 / 8 FPGAs) | not needed | $3.96 / h, $15.84 / h |
+| FPGA Developer AMI (incl. Vivado license for VU47P) | tools | $0 |
+| EBS gp3 storage | the instances' disks | ~$0.08 per GB-month, billed even while stopped |
+| AFI creation, S3 for design checkpoints | Lab 9 | no AFI fee found in AWS's docs; S3 for a few tarballs ≈ cents |
+| public IPv4 address | every running instance gets one | $0.005 / h while running; an Elastic IP costs the same even while stopped |
+| CloudWatch auto-stop alarm ([step 11](#11-daily-routine-start-work-stop)) | guard against forgotten instances | ~$0.10 per alarm-month |
+| AWS Budgets alert, CloudShell | guardrails, CLI | $0 |
+
+### Estimate for the whole course
+
+| Activity | Instance | Hours (estimate) | Cost |
+|---|---|---|---|
+| Labs 0–8: sims, Vivado implementations, HLS runs | r6i.2xlarge | 20 | $10.08 |
+| Lab 9: AWS sim + 2 CL builds (DCP) | r6i.2xlarge | 4 | $2.02 |
+| Lab 9: load AFI, run, experiment | f2.6xlarge | 3 | $5.94 |
+| Storage: one 200 GB volume for a month | EBS gp3 | — | $16.00 |
+| Public IPv4 while instances run | — | 27 | $0.14 |
+| **Total** | | | **≈ $34** |
+
+How the numbers were chosen:
+- **20 h for Labs 0–8** is active working time with the instance running. Each simulation takes
+  seconds to minutes. Each out-of-context Vivado run on these small modules should take minutes,
+  not hours. If you leave the instance up while reading, scale accordingly: $0.50/h adds up slowly.
+- **CL build time** is an estimate. The F2 shell and CL go through full implementation on a
+  large device. AWS reports one design that built in 30 minutes on F2's flow (vs 2.5 h on F1), and
+  our CL is small. Budget 1–2 h per build, plus waiting for AFI generation, which runs on AWS's
+  side and doesn't bill your instance.
+- **3 h of F2** is enough to load the AFI, run the host program a few times, and try a variation.
+  Building happens on the cheap instance; launch the F2 instance only after `describe-fpga-images`
+  says the AFI is `available`.
+- **Storage dominates** if you keep a volume for a month. Delete volumes (and old snapshots) when
+  you're done, or the course keeps costing ~$0.50/day after you've finished.
+
+Local x86 machine instead: the tools cost $0, so the AWS bill drops to Lab 9 only (≈ $8 compute
++ prorated storage). You still need AWS for Lab 9's builds, because a local Vivado 2025.2 free
+edition (or 2026.1 BASIC) has no license for the VU47P.
+
+### How it goes wrong (and how to avoid it)
+
+| Mistake | Cost | Guard |
+|---|---|---|
+| `f2.6xlarge` left running over a weekend | ~$143 (72 h) | budget alarm; stop it the moment a run ends |
+| `f2.6xlarge` forgotten for a week | ~$333 | same; a CloudWatch alarm on low CPU that stops the instance |
+| launching `f2.48xlarge` by mistake | $15.84/h | double-check the instance type; the quota of 24 vCPUs also blocks it |
+| dev instance running 24/7 for a month | ~$368 | stop it at the end of each session |
+| stopping instead of terminating, forever | ~$16/month per 200 GB | terminate + delete volumes when finished |
+| Elastic IP kept after the course | ~$3.60/month | release it ([teardown](#14-when-youre-done-with-the-course-teardown)) |
+
+---
+
 ## Troubleshooting
 
 | Symptom | Cause / fix |
@@ -370,7 +498,11 @@ AWS documentation as of November 2026: the Free Tier plan pages, EC2 instance qu
 F2 developer kit user guide (AMI table), *Setting Up IAM Roles for Use with the AWS EC2 FPGA
 Development Kit*, *Using EC2 Instances with a GUI*, and the public IPv4 pricing announcement.
 `create_afi.py` behavior comes from reading aws-fpga v2.3.5 (`hdk/scripts/create_afi.py`,
-`wait_for_afi.py`). The steps have **not** been executed in an AWS account from this guide's
+`wait_for_afi.py`). Prices: AWS public IPv4 pricing announcement ($0.005/IP-hour); AWS EC2 F2
+product page and FPGA Developer AMI documentation (AMI is free, includes the VU47P Vivado
+license); EC2 on-demand prices for f2/r6i/m6i in us-east-1 as listed by third-party price
+trackers (Vantage, DoiT, Holori) in November 2026; AWS HPC blog on F2 build times.
+The steps have **not** been executed in an AWS account from this guide's
 build environment; console labels drift, so if a button is named slightly differently, look
 nearby. AWS also has an [AWS FPGA Workshop](https://catalog.us-east-1.prod.workshops.aws/workshops/9391f9b2-8011-460c-ab4c-ac8ff1adcf03/en-US)
 covering the same ground with screenshots.

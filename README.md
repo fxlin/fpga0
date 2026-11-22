@@ -36,8 +36,8 @@ for bit.
 | Cost | $0 for tools | **≈ $25–40 for the whole course** if you stop instances when idle |
 
 Setup for both paths: **[docs/03-setup-amd-tools.md](docs/03-setup-amd-tools.md)**.
-AWS from zero (account, budget, quotas, IAM role, instances, teardown): **[docs/04-aws-setup.md](docs/04-aws-setup.md)**.
-Cost breakdown and traps: **[docs/05-aws-cost.md](docs/05-aws-cost.md)**.
+AWS from zero (account, budget, quotas, IAM role, instances, teardown, plus the cost breakdown
+and traps): **[docs/04-aws-setup.md](docs/04-aws-setup.md)**.
 
 Why 2025.2 and not the newest release: it's the version on AWS's current FPGA Developer AMI, and
 it's the last release under the old licensing. From 2026.1, Vivado's free tier limits the simulator
@@ -61,6 +61,49 @@ this course was verified: `SIM=verilator ./run_sim.sh`, `./run_csim_gcc.sh` (HLS
 with plain g++), and the original cocotb testbenches (`pytest`). See
 [docs/03](docs/03-setup-amd-tools.md#open-source-fallback).
 
+**cocotb** ([cocotb.org](https://www.cocotb.org)) is a Python library for writing testbenches. It
+generates no RTL: the simulator (Verilator here) runs the SystemVerilog design and loads cocotb as
+a plug-in, and your Python coroutines read and write the design's ports (`dut.in_valid.value = 1`)
+and wait on clock edges (`await RisingEdge(dut.clk)`). The expected results come straight from
+numpy. Seven labs (0–5 and 9) have a `test_*.py`: in Labs 0–4 it mirrors the lab's SystemVerilog
+testbench, in Lab 5 the Python model calls the simulated engine live, and in Lab 9 the host
+driver talks to the RTL. Run one with `pytest labs/lab2_dot`, or all with `pytest`. They are optional and cannot run under
+xsim, so the SystemVerilog testbenches remain the reference.
+
+### The two toolchains, stage by stage
+
+Hardware goes through the same stages whichever tools you use. The course's scripts cover each
+stage with AMD's tools, and most of them with open-source ones too:
+
+| Stage | What happens | Open-source stack | AMD stack |
+|---|---|---|---|
+| Compile and elaborate | parse the SystemVerilog, resolve the module hierarchy and parameters, build a runnable model | Verilator (translates the design to C++, then g++/clang compiles it) | `xvlog` (compile), `xelab` (elaborate) |
+| Simulate | run the testbench against the model | the binary Verilator built | `xsim` |
+| Lint | static checks on the RTL | `verilator -Wall`, on every build | not used in this course |
+| Python testbench | drive the simulator from Python | cocotb, on Verilator or Icarus | none: cocotb has no xsim backend |
+| Synthesize | turn RTL into a netlist of FPGA cells (LUTs, flip-flops, DSPs, RAMs) | Yosys | Vivado synthesis |
+| Place and route | assign cells to sites on the chip and wire them up | nextpnr, for Lattice ECP5 only | Vivado implementation |
+| Timing analysis | check every path against the clock period, report Fmax | nextpnr's report, ECP5 only | Vivado timing reports (WNS) |
+| HLS | compile C++ into RTL | none in this course: g++ only runs the C simulation (see below) | Vitis HLS (csim, csynth, co-sim) |
+| Run on hardware | build a bitstream and load it | not used in this course | Vivado + the AWS HDK, as an AFI on F2 |
+| Entry points | | `SIM=verilator ./run_sim.sh`, `pytest`, `./run_csim_gcc.sh`, `extras/opensource_synth/run_synth.py` | `./run_sim.sh`, `./run_impl.sh`, `./run_hls.sh` |
+
+Where the open-source stack stops: Yosys can map the design onto UltraScale+ cells and count them,
+but no open-source place and route in this course targets an AMD part, so real timing for the
+KU5P or F2's VU47P needs Vivado. The open-source timing numbers are for a Lattice ECP5
+([extras/opensource_synth](extras/opensource_synth/README.md)).
+
+Open-source HLS compilers exist (Bambu, Google's XLS, EPFL's Dynamatic), but Labs 7–8 are written
+in the Vitis HLS dialect: `#pragma HLS` directives, `ap_int<N>`, `hls::stream<>` and generated AXI
+interfaces. Another tool would need the code rewritten and would produce different hardware, so
+the course does not use one, and none was tried on these sources. AMD publishes the `ap_int`
+headers as open source, which is what lets `run_csim_gcc.sh` run the same C++ as software and
+check it bit for bit; that covers C simulation only and produces no RTL.
+
+One difference between the simulators matters when a test disagrees: xsim is 4-state (0, 1, X, Z),
+so an uninitialized register reads as X, while Verilator is 2-state for most logic and turns X
+into 0 or 1.
+
 ## How to use this course
 
 0. Going the AWS route? Do steps 1–5 of [docs/04-aws-setup.md](docs/04-aws-setup.md) first: the
@@ -70,8 +113,9 @@ with plain g++), and the original cocotb testbenches (`pytest`). See
 3. Each lab's `README.md`, in order. Read the README, read the source (heavily commented), run it,
    then do at least one exercise. Breaking the RTL on purpose and watching the test catch it is
    the fastest way to learn.
-4. [docs/02-llm-on-fpga-math.md](docs/02-llm-on-fpga-math.md): scaling the labs to real models and devices
-5. [docs/06-next-steps.md](docs/06-next-steps.md): where to go after the course
+4. [docs/05-fpga-memory.md](docs/05-fpga-memory.md): the chip's memory blocks, alongside Lab 4
+5. [docs/02-llm-on-fpga-math.md](docs/02-llm-on-fpga-math.md): scaling the labs to real models and devices
+6. [docs/06-next-steps.md](docs/06-next-steps.md): where to go after the course
 
 | Lab | Hardware concepts | AMD tool skills | Time |
 |---|---|---|---|
@@ -109,7 +153,13 @@ full 603-call trace through Lab 5's SoC and through Lab 9's AXI-Lite core; the H
 and 8 pass C simulation bit-exactly; the Lab 9 host driver generates text against the RTL; the Lab 9
 patch script was run on AWS's real CL_TEMPLATE and the result lints against AWS's `cl_ports.vh`.
 
-**Not run (no Vivado/Vitis license or F2 instance in my build environment):** the xsim runs, every
-Vivado/Vitis report, HLS synthesis/co-simulation, and Lab 9's build, AFI and on-hardware run. The
-scripts use documented 2025.2 commands, but treat the first run of each as a shakedown. Where a
-README quotes numbers, they come from the open-source runs; the Vivado tables are for you to fill in.
+Verified with the AMD tools (Vivado/Vitis 2025.2 on a local x86 Linux machine, KU5P part,
+2026-11-21): every testbench under xsim; `run_impl.sh` for Labs 0–4 and 9 and the Lab 6 sweep;
+Vitis HLS C synthesis and implementation for Labs 7 and 8. The Vivado numbers in the lab READMEs
+come from these runs. At a 4 ns (250 MHz) target the P=16 engine closes with +0.876 ns of slack
+and the Lab 9 accelerator with +0.994 ns.
+
+**Not run:** HLS co-simulation and IP packaging, anything on the VU47P part, and Lab 9's AWS build,
+AFI and on-hardware run (no F2 instance yet). The scripts use documented 2025.2 commands, but treat
+the first run of each as a shakedown: the first Vivado runs here found a summary-script bug and
+an adder tree that Vivado had built as a chain (Lab 6 tells that story).

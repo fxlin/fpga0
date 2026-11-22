@@ -8,7 +8,7 @@ Pick one path for Labs 0–8. Lab 9 needs AWS either way (it runs on an F2 FPGA)
 | Tools | Vivado + Vitis 2025.2, free edition, self-installed | preinstalled on the FPGA Developer AMI |
 | Device for Labs 0–8 | KU5P (`xcku5p-ffvb676-2-e`) | KU5P, or F2's VU47P (`xcvu47p-fsvh2892-2-e`) |
 | Setup time | 2–4 h (mostly downloading ~100 GB) | ~1 h, plus waiting for quota approvals ([04](04-aws-setup.md)) |
-| Cost | $0 | ≈ $0.50/h while the instance runs, see [05-aws-cost.md](05-aws-cost.md) |
+| Cost | $0 | ≈ $0.50/h while the instance runs, see [04's cost section](04-aws-setup.md#what-this-course-costs) |
 
 An Apple Silicon Mac can't run Vivado. Use Path B, or the open-source fallback at the end.
 

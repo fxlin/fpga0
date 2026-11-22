@@ -25,7 +25,7 @@ integration exercise.
 
 | File | Role | Verified here? |
 |---|---|---|
-| [`rtl/llm_accel_axil.sv`](rtl/llm_accel_axil.sv) | the accelerator with an AXI4-Lite register interface; weights in block RAM | yes: full 603-call trace through AXI-Lite (`run_sim.sh`), synthesizes (19 RAMB36, 17 DSP in Yosys) |
+| [`rtl/llm_accel_axil.sv`](rtl/llm_accel_axil.sv) | the accelerator with an AXI4-Lite register interface; weights in block RAM | yes: full 603-call trace through AXI-Lite (`run_sim.sh`); placed and routed on its own in Vivado (`run_impl.sh`, numbers in Step 0) |
 | [`host/accel_driver.py`](host/accel_driver.py) | register-level driver + model backend | yes: generates text against the RTL (`test_driver.py`) |
 | [`host/f2_bar.py`](host/f2_bar.py) | poke/peek through AWS's `libfpga_mgmt` (ctypes) | no: needs an F2 instance |
 | [`host/run_on_f2.py`](host/run_on_f2.py) | loads weights, generates, checks against golden | driver path yes, F2 transport no |
@@ -54,6 +54,16 @@ driver over AXI-Lite : 'ROMEO:\nWhy, then the'
 
 If these pass, a later failure on F2 is in the CL glue, the build, or the PCIe layer, not in the
 accelerator or the driver.
+
+```bash
+./run_impl.sh                      # Vivado: the accelerator alone, out of context, at 250 MHz
+```
+
+Measured with Vivado 2025.2 on the KU5P at the 4 ns target (2026-11-21): **1,053 LUTs, 1,124 FFs,
+19 RAMB36, 1 DSP48E2, WNS +0.994 ns** (Fmax est. 333 MHz). The critical path is the engine's adder
+tree, as in Lab 6. This is a different device from F2's VU47P and leaves out the AWS shell, so it
+shows the block has margin at 250 MHz; it does not replace the timing check in Step 4. (Yosys
+estimates 17 DSPs for the same RTL because it gives every lane multiplier a DSP.)
 
 ## Step 1: development instance
 
@@ -176,7 +186,7 @@ the card. Lab 5's exercises 3–5 and Lab 8's exercises are the way out.
 ## Cost of this lab
 
 About $8 of compute: ~4 h of `r6i.2xlarge` (CL sim + build) ≈ $2, and ~3 h of `f2.6xlarge` ≈ $6.
-Plus storage while volumes exist. Details: [docs/05](../../docs/05-aws-cost.md).
+Plus storage while volumes exist. Details: [docs/04's cost section](../../docs/04-aws-setup.md#what-this-course-costs).
 
 ## Troubleshooting
 
