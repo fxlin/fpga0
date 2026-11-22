@@ -21,7 +21,11 @@ module silu_lut #(
     output logic               out_valid,
     output logic signed [15:0] y_q
 );
-    logic [15:0] rom [256];
+    // fxl: below, synthesizer chooses the underlying hw (LUT, BRAM).. based on access
+    //    BRAM - only sync read (inside always_ff); LUT - can do async read.
+    logic [15:0] rom [256];         // fxl: 256 entries for all possible 8-bit inputs
+    // fxl: below, "$" means a built-in system task. 
+    //     read a hex file into "rom"
     initial $readmemh(ROM_FILE, rom);              // contents baked into the bitstream
 
     // Index by the raw bit pattern of x_q: entry 0 is x=0, entry 255 is x_q=-1 (two's complement).
@@ -32,4 +36,42 @@ module silu_lut #(
         if (rst) out_valid <= 1'b0;
         else     out_valid <= in_valid;
     end
+endmodule
+
+// A P-lane SiLU bank: replication by instantiation.
+//
+// `module silu_lut` above is a blueprint; nothing exists on the chip until something
+// instantiates it, and each instantiation stamps out its own physical copy. The generate-for
+// below is elaborated into P real instances (g_lane[0].u_silu ... in the reports), each doing
+// its own lookup every cycle: instance count is how parallelism is bought on an FPGA.
+//
+// Contrast Lab 2, which scaled *within* a module (always_comb loops unrolled into lanes).
+// The hardware is equivalent; instantiation adds a reusable interface around each copy.
+// The naive cost is P RAMB18s holding identical bits, but Vivado builds P=16 as 8: each
+// RAMB18's two ports serve two lanes (and 15 of the 16 identical out_valid registers are
+// removed as equivalent). Measured numbers and the full story: README "Replication by
+// instantiation"; exercise 5 pokes at when the sharing breaks.
+module silu_bank #(
+    parameter int P        = 16,
+    parameter     ROM_FILE = "silu_rom.hex"
+) (
+    input  logic            clk,
+    input  logic            rst,
+    input  logic            in_valid,
+    input  logic [8*P-1:0]  x_bus,                 // lane i = x_bus[8i +: 8], signed int8
+    output logic            out_valid,
+    output logic [16*P-1:0] y_bus                  // lane i = y_bus[16i +: 16], int16 Q7.8
+);
+    logic [P-1:0] ov;                              // per-instance out_valids, all identical
+    for (genvar i = 0; i < P; i++) begin : g_lane
+        silu_lut #(.ROM_FILE(ROM_FILE)) u_silu (
+            .clk      (clk),
+            .rst      (rst),
+            .in_valid (in_valid),
+            .x_q      (x_bus[8*i +: 8]),
+            .out_valid(ov[i]),
+            .y_q      (y_bus[16*i +: 16])
+        );
+    end
+    assign out_valid = &ov;
 endmodule
