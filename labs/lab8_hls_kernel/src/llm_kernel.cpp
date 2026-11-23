@@ -69,9 +69,11 @@ WRITE_Y:
 // ---------------------------------------------------------------- top level
 void llm_gemv_kernel(const mem_word_t* wmem, const mem_word_t* act, ap_uint<64>* y,
                      int base, int beats, int rows, int kb, int gb) {
+//  below: mode=m_axi becomes a reg, holding buffer's base addr in DRAM addr space                          
 #pragma HLS INTERFACE mode=m_axi port=wmem bundle=gmem0 offset=slave depth=8192 max_read_burst_length=64 num_read_outstanding=16
 #pragma HLS INTERFACE mode=m_axi port=act  bundle=gmem1 offset=slave depth=16
 #pragma HLS INTERFACE mode=m_axi port=y    bundle=gmem1 offset=slave depth=512
+//  below: every scalar with mode=s_axilite  ---> a reg in a small AIX-lite register file 
 #pragma HLS INTERFACE mode=s_axilite port=base
 #pragma HLS INTERFACE mode=s_axilite port=beats
 #pragma HLS INTERFACE mode=s_axilite port=rows
@@ -79,13 +81,34 @@ void llm_gemv_kernel(const mem_word_t* wmem, const mem_word_t* act, ap_uint<64>*
 #pragma HLS INTERFACE mode=s_axilite port=gb
 #pragma HLS INTERFACE mode=s_axilite port=return
 
+// DATAFLOW makes each call below its own free-running process (its own generated FSM with an
+// ap_start/ap_done pair), all started by one kernel invocation and overlapping: weights are
+// burst-read while earlier beats compute while earlier rows write back. The processes never
+// reference each other; they synchronize ONLY through the channels between them. csynth derives
+// the process graph type-blind, by def-use analysis over the region (load_act writes act_buf,
+// compute reads it -> an edge); the channel's TYPE then picks the hardware and sync granularity:
+//   hls::stream -> a real FIFO (depth below): blocking read/write = per-element valid/ready,
+//                  Lab 2's backpressure generated from a pragma. depth=64 is elasticity, enough
+//                  slack for read_weights to run ahead and ride out DRAM burst latency.
+//   array       -> compute() re-reads act_buf[b] every row (random access), so no FIFO fits:
+//                  it becomes a ping-pong channel (PIPO) = classic double buffering, a depth-2
+//                  FIFO whose elements are whole buffers. Each load_act run commits one copy
+//                  (its ap_done), each compute run consumes exactly one, paired strictly in
+//                  order; the "swap" is the full/empty flags redirecting addresses, no data
+//                  moves. Within one call, compute is held off until the buffer is complete
+//                  (no half-valid RAM); the second copy pays off only ACROSS calls (N+1's
+//                  load_act fills pong while N's compute reads ping), and only if starts may
+//                  overlap (ap_ctrl_chain / queued starts, not a write-start-poll-done loop).
+// Arrays also make csynth police canonical form: one producer process, one consumer, no process
+// doing both -- violate it and csynth errors, or quietly serializes (watch the report latency).
+// None of that control exists in this file: the per-process start/done wiring, act_buf's
+// full/empty flags and the start-token FIFO are generated, visible only in build/.../syn/verilog.
 #pragma HLS DATAFLOW
     act_word_t act_buf[MAX_KB];
-    hls::stream<beat_t> w_stream("w_stream");
+    hls::stream<beat_t> w_stream("w_stream");       // fifo channel
     hls::stream<acc_t>  y_stream("y_stream");
 #pragma HLS STREAM variable=w_stream depth=64
 #pragma HLS STREAM variable=y_stream depth=64
-
     load_act(act, act_buf, kb);
     read_weights(wmem, base, beats, w_stream);
     compute(w_stream, act_buf, y_stream, rows, kb, gb);

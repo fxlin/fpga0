@@ -14,12 +14,30 @@ from Python over PCIe, and see the coprocessor boundary from the first conversat
                                        └──────────────────────────────────────────────────────┘
 ```
 
-F2's development kit splits each FPGA into AWS's **Shell** (PCIe, clocks, management) and your
-**Custom Logic (CL)**. You build the CL with Vivado into a design checkpoint, AWS turns it into an
-**AFI** (Amazon FPGA Image), and you load the AFI onto the FPGA in seconds. Real F2 hardware
-uses the RTL "HDK" flow; AWS currently supports the Vitis flow on F2 for hardware emulation only.
-So this lab takes the hand-written RTL route and keeps Lab 8's HLS kernel as an advanced
-integration exercise.
+F2's development kit splits each FPGA into two partitions. The **Shell** is AWS's fixed,
+pre-built half: the PCIe endpoint and its BARs, DMA engines, the card-DRAM memory controllers,
+clocks and resets, and the management plane that `libfpga_mgmt` and the AFI loader talk to. You
+never see its source and can't modify it; to your half it presents everything pre-translated
+into AXI, at a frozen port list (`cl_ports.vh`, what `apply_to_cl.py`'s output is linted
+against): **OCL**, an AXI-Lite master delivering host register pokes — the one interface this
+lab uses; **PCIS**, a full AXI4 master for bulk host-initiated data (BAR4; Lab 8 exercise 4);
+**PCIM**, the reverse, your logic mastering into host memory; and AXI slaves fronting the card's
+DRAM. PCIe itself never reaches your design — the shell is the translator, and a host `poke`
+arrives as an ordinary AXI-Lite write (Lab 8's "AXI in one page").
+
+The **Custom Logic (CL)** is the other partition: everything you build. Here that's
+`llm_accel_axil` hanging off OCL, spliced into AWS's CL_TEMPLATE by `apply_to_cl.py`, unused
+shell interfaces left tied off. The Shell/CL split is a partial-reconfiguration boundary, which
+is what makes the cloud FPGA model work: you build only the CL into a design checkpoint, AWS
+turns it into an **AFI** (Amazon FPGA Image), and `fpga-load-local-image` drops it into the
+running card in seconds while the shell keeps the PCIe link up. A buggy CL therefore can't knock
+the card off the bus, and your logic physically cannot reach PCIe config space, flash, or
+another tenant's resources — the shell is both a convenience (nobody wants to re-verify a PCIe
+endpoint) and the multi-tenant safety boundary, the same role virtual hardware plays for a VM.
+
+Real F2 hardware uses the RTL "HDK" flow; AWS currently supports the Vitis flow on F2 for
+hardware emulation only. So this lab takes the hand-written RTL route and keeps Lab 8's HLS
+kernel as an advanced integration exercise.
 
 ## What's in this lab
 
