@@ -18,6 +18,7 @@
 // 5-field command, and reads back one int48 per output row. In a real card the weight memory
 // is HBM behind AXI (with latency and bursts), and the host link is PCIe DMA. Here they are
 // idealised so the sim stays simple and fast.
+
 module llm_accel #(
     parameter int    P          = 16,
     parameter int    MAX_KB     = 16,
@@ -47,6 +48,7 @@ module llm_accel #(
 );
     localparam int BEAT_W = 16 + 4 * P;               // {scale[15:0], weights[4P-1:0]}
 
+    //   fxl: 11111111  datapath
     // ------------------------------------------------------------------ weight memory ("HBM")
     logic [BEAT_W-1:0] wmem [WMEM_DEPTH];
     initial $readmemh(WMEM_FILE, wmem);
@@ -55,12 +57,15 @@ module llm_accel #(
     logic [15:0] rd_ptr, beats_left, rows_left;
     logic [7:0]  kb_q, gb_q;
     logic        w_valid, w_ready;
-    logic [BEAT_W-1:0] beat;
+    // fxl: current weight beat to stream to the engine. 16 bits scale; 4*P bits weights
+    //      b/c we read it async, synthesized as LUT (not block RAM)
+    logic [BEAT_W-1:0] beat;        
 
+    // fxl: below, with params from host, the hw fetches weights autonomously. (hence DMA)
     assign w_valid = busy && (beats_left != 16'd0);
-    assign beat    = wmem[rd_ptr[$clog2(WMEM_DEPTH)-1:0]];
+    assign beat    = wmem[rd_ptr[$clog2(WMEM_DEPTH)-1:0]]; // fxl: async read. 
 
-    // ------------------------------------------------------------------ the Lab 3 engine
+    // ------------------------------------------------------------------ the Lab 3 engine. just call it
     logic               y_valid;
     logic signed [47:0] y_data;
     gemv_w4a8 #(.P(P), .MAX_KB(MAX_KB)) u_gemv (
@@ -86,6 +91,7 @@ module llm_accel #(
         rd_data <= obuf[rd_addr];
     end
 
+    // fxl: 22222222 control (aka sequencer)
     // ------------------------------------------------------------------ control
     always_ff @(posedge clk) begin
         if (rst) begin
@@ -93,7 +99,7 @@ module llm_accel #(
             done        <= 1'b0;
             beats_left  <= '0;
             perf_cycles <= '0;
-        end else if (start) begin
+        end else if (start) begin      //   fxl: latch the cmd. 
             busy        <= 1'b1;
             done        <= 1'b0;
             rd_ptr      <= cmd_base;
@@ -105,11 +111,11 @@ module llm_accel #(
             perf_cycles <= '0;
         end else if (busy) begin
             perf_cycles <= perf_cycles + 32'd1;
-            if (w_valid && w_ready) begin
+            if (w_valid && w_ready) begin       //   fxl: drive the fetch
                 rd_ptr     <= rd_ptr + 16'd1;
                 beats_left <= beats_left - 16'd1;
             end
-            if (y_valid) begin
+            if (y_valid) begin          // fxl: track result completion
                 wr_ptr    <= wr_ptr + 16'd1;
                 rows_left <= rows_left - 16'd1;
                 if (rows_left == 16'd1) begin           // that was the last row

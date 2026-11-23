@@ -10,7 +10,8 @@ datapath has: a **pipeline** and **valid/ready flow control with backpressure**.
 
 A **beat** is one valid/ready transfer, and each beat carries P **(a, b) pairs** of int8 packed
 into the wide `in_a`/`in_b` buses (pair p is `in_a[8p +: 8]` with `in_b[8p +: 8]`), so accepting
-one beat per cycle does P MACs/cycle. 
+one beat per cycle does P MACs/cycle. "Beat" is standard AXI vocabulary (the spec's official
+word is "transfer"); the size hierarchy to keep in mind is element/lane < beat < vector/packet.
 
 **S1–S3** are the three pipeline stages a beat flows
 through — multiply, adder tree, accumulate — one register stage each: 3 cycles of latency,

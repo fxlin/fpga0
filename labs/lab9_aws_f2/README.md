@@ -32,8 +32,10 @@ integration exercise.
 | [`cl/apply_to_cl.py`](cl/apply_to_cl.py) + [`cl/cl_llm_hookup.svh`](cl/cl_llm_hookup.svh) | turn AWS's CL_TEMPLATE into this CL | ran on the real CL_TEMPLATE (aws-fpga f2 branch, Oct 2026); result lints against AWS's `cl_ports.vh` |
 | [`cl/cl_llm_smoke_test.sv`](cl/cl_llm_smoke_test.sv) | test in AWS's own simulation environment | logic checked against a mock of AWS's `poke_ocl`/`peek_ocl`; not run in AWS's environment |
 
-Register map: see the header of `llm_accel_axil.sv`. Weights load as 3 writes per beat,
-activations as 4 writes per 128-bit word, results as 2 reads per row. Reading `R_HI` advances
+Register map: see the header of `llm_accel_axil.sv`. Weights load as 3 writes per beat — a beat
+being Lab 3's 80-bit stream word (16 int4 weights + 16-bit scale field), so three 32-bit
+AXI-Lite writes carry it with 16 bits spare — activations as 4 writes per 128-bit word, results
+as 2 reads per row. Reading `R_HI` advances
 the read pointer, so no address writes are needed between rows.
 
 ## Step 0: verify locally (any machine)

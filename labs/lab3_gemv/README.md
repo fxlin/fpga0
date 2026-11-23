@@ -6,6 +6,7 @@ quantized weight matrix, streamed from memory, by an activation vector held on c
 ```
 y[n] = Σ_g  m[n,g] · ( Σ_{k∈g} q[n,k] · x[k] )        q: int4   x: int8   m: uint16 group scale
 ```
+fxl: each element in output y - sum over weight groups
 
 ## Run
 
@@ -47,6 +48,9 @@ TEST PASSED
  beat of each group)
 ```
 
+- **What a beat is here.** One valid/ready transfer of the weight stream, 80 bits on the wire:
+  16 int4 weights (lane 0 in the LSBs) plus a 16-bit scale-mantissa field that is meaningful
+  only on a group's last beat. A row of K=256 weights is kb = K/P = 16 beats.
 - **Weights stream, activations stay.** Each weight is used once per token, so it's streamed
   (from HBM in a real system). The activation vector is reused by every row, so it's written
   once into a small on-chip RAM (`act_mem`: K/P words of 8P bits) and read every cycle.
@@ -63,7 +67,50 @@ TEST PASSED
   describe, so stalls can't separate them.
 - **Same flow control as Lab 2**: global stall when the output is blocked.
 
+## Reading the RTL: questions that come up
+
+**Is this a big FSM?** No. There is no `state` register and no `case`. The module is a RAM
+(`act_mem`), two counters (`kb_cnt`, `gb_cnt`) and a pipeline. The counters produce `in_glast`
+and `in_rlast`; from there the flags are copied stage to stage with the data, so each stage only
+looks at the flags that arrive with its own beat. Several beats are in flight at once, which is
+why a central FSM would be the harder design.
+
+**What is each `always_ff` block?** One pipeline stage's set of registers
+([docs/01](../../docs/01-systemverilog-crash-course.md#three-ways-to-describe-logic) explains the
+keyword). S1 holds `s1_valid`, `s1_w`, `s1_x`, `s1_scale`, `s1_glast`, `s1_rlast`: 211 flip-flops at P=16, all
+describing the same beat. The combinational logic between two blocks is the work done in one
+cycle, and the slowest such gap sets Fmax (Lab 6). Every block has the same shape: clear the
+valid bit on `rst || clear`, otherwise on `advance` take the previous stage's values and do one
+step of math.
+
+**The activation port: "memory-mapped write, no handshake".** `act_we`, `act_addr` and
+`act_wdata` are a RAM write port. `act_addr` is one address `$clog2(MAX_KB)` bits wide (4 bits for
+16 words), not a list; it takes a different value on each cycle of the load. A write happens only
+on edges where `act_we` is 1, and there is no `ready`: a RAM can always accept a write. The cost
+is that nothing stops the host from overwriting `x` while a GEMV is reading it, so the rule is
+"write all of `x`, then stream weights".
+
+**How often is `act_mem` written and read?** Written once per GEMV call: K/P words, one per cycle
+(16 cycles for K=256). Read on every accepted weight beat, at address `kb_cnt`: the beat at
+position `kb` in a row carries columns `P·kb` to `P·kb + P−1` and needs exactly word `kb` of `x`.
+`kb_cnt` wraps at the end of each row, so a 256×256 GEMV writes `x` in 16 cycles and then reads
+all of it 256 times over 4,096 beats. That reuse is why `x` sits in on-chip RAM while the weights,
+each used once, are streamed.
+
+**Where is `S`?** Not in the hardware. Each group's float scale `s` is split as
+`s ≈ m × S / 2^15`, with `S = max(s)` over the tensor and `m` a uint16. `S` is the same for every
+group, so it factors out of the row sum: the engine multiplies by the integer `m` and outputs
+`y_int`, and the host multiplies once per output by `S × sx / 2^15` (`dequant_output` in
+`quant.py`). The engine has no port for `S` or `sx`.
+
 ## Things to notice in the results
+
+**What it costs in Vivado.** `./run_impl.sh` on the KU5P at a 4 ns target (Vivado 2025.2, P=16,
+REG_PROD=1): **724 LUTs, 528 FFs, 1 DSP48E2, WNS +0.876 ns** (Fmax est. 320 MHz), so the engine
+meets F2's 250 MHz clock with margin. The one DSP is the group-scale multiply and row accumulator
+(S4–S5). The 16 int4×int8 lane multipliers are LUTs: Vivado does not spend a 27×18 DSP on a
+4×8 product, and the `use_dsp = "no"` attribute on `prod` makes that explicit (without it the
+adder tree degrades into a chain; Lab 6 has the numbers).
 
 **Bit-exact, not "close".** 12 random shapes, random group sizes, random input bubbles and
 output backpressure: every output integer equals numpy's. Then *separately* we measure
@@ -99,4 +146,4 @@ of HBM you'd need P ≈ 5,500 lanes (2,733 bytes/cycle). For the VU47P in AWS F2
    Notice the second term only needs Σx per group, computed once per activation vector.
 5. **Bigger P.** Change `P` to 32 in `gen_vectors.py` and run again. What breaks (hint: group
    sizes, and `G % P == 0`), and why does the engine itself not care? Then `P=32 ./run_impl.sh`:
-   how do DSPs, LUTs and Fmax change?
+   how do DSPs, LUTs and Fmax change? (Measured: 1,370 LUTs, 913 FFs, 1 DSP, WNS +0.486 ns.)

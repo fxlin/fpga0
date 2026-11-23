@@ -27,14 +27,27 @@ TEST PASSED
 Change the text with `PROMPT="JULIET:\n" N_NEW=100 ./run_sim.sh`.
 
 There's no `run_impl.sh` in this lab: `llm_accel.sv` preloads its weight memory with `$readmemh`
-and reads it asynchronously, which is a simulation model of HBM, not something to synthesize.
-Lab 9's `llm_accel_axil.sv` is the synthesizable version.
+and reads it asynchronously — a simulation model of HBM. It *does* synthesize, measured once
+(KU5P, Vivado 2025.2, 4.0 ns): 793 LUT, 552 FF, 21 RAMB36, 1 DSP, WNS +1.004 ns. Vivado rescues
+the asynchronous read by absorbing the `rd_ptr` register as the block RAMs' address register —
+but that rests on an optimizer pattern-match, and `parameter string` keeps the file out of
+Yosys. Lab 9's `llm_accel_axil.sv`, with its explicitly registered read, is the
+designed-for-synthesis version.
 
 **Trace-driven verification.** The model's control flow lives in Python, but the hardware is
-checked in a plain SystemVerilog simulator: run the software model once, record every input and
-expected output at the hardware boundary, replay. Since all 98,691 outputs match, the hardware
-would have produced exactly the same tokens. Teams verify accelerators against huge software
-models this way all the time.
+checked in a plain SystemVerilog simulator: run the software model once, record every input
+*and* expected output at the hardware boundary, replay. The trace is three hex files per call:
+the 5-field command (`calls.hex`), the int8 activations (`act.hex`), and the exact int48 results
+(`expected.hex`). [`tb/tb_llm.sv`](tb/tb_llm.sv) then *is* the host CPU + driver — its one
+`initial` loop does, per recorded call, exactly what a driver would: write the activation words,
+load the command registers and pulse `start`, spin on `done`, read every result row back
+(address one edge, data the next — the registered read port) and `!==`-compare it against the
+recorded result. The DUT is touched only through its SoC-boundary ports. So what's proven here
+is not "the engine multiplies correctly" — Lab 3 did that — but that the *whole accelerator,
+driven the way a host drives it*, reproduces the model bit for bit across 603 consecutive calls:
+since all 98,691 outputs match, the hardware would have produced exactly the same tokens. Teams
+verify accelerators against huge software models this way all the time, and this replay staying
+at **0 mismatches** is this repo's regression contract for any change to the engine.
 
 **Live co-simulation (optional, open-source).** [`test_tinyllm.py`](test_tinyllm.py) does the
 same thing with the model *in the loop*: cocotb runs the Python model, and each `linear()` call
@@ -74,7 +87,8 @@ trained on Tiny Shakespeare with [`train_tiny_llm.py`](train_tiny_llm.py) (JAX, 
 
 QKV are fused into one `(192 × 64)` matrix and gate/up into one `(384 × 64)`, as production
 engines do: fewer, bigger GEMVs per layer. Per token: 2 × 4 GEMVs + `lm_head` = **9 GEMV calls,
-110,656 int4 weights, 6,916 beats**.
+110,656 int4 weights, 6,916 beats** (a beat is Lab 3's 80-bit stream word: 16 int4 weights +
+the 16-bit scale field).
 
 **Quality check** (`python tinyllm.py`, held-out text): float32 **2.020** bits/char, W4A8 **2.118**.
 Quantization costs ~5% in cross-entropy, and greedy decoding diverges after a few characters
