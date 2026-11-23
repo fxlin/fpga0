@@ -1,6 +1,12 @@
 // Lab 7 C testbench: replay Lab 3's golden vectors through the HLS function.
 // Used unchanged for C simulation (fast, pure C++) and C/RTL co-simulation (the generated RTL
 // runs in xsim, driven by this same code). Returns 0 on success: Vitis checks the exit code.
+//
+// This file is never synthesized: only the top function becomes RTL, so a testbench may use any
+// C++ (printf, files, vectors). In csim the call below just executes the C body; in cosim Vitis
+// transactors intercept it and replay the arguments as signal-level traffic on the generated
+// ports (stream beats onto TVALID/TDATA, scalars onto wires, a pulse on ap_start), returning
+// the RTL's outputs as the "return value". Same architecture as Lab 5's cocotb co-simulation.
 #include <cstdio>
 
 #include "../src/gemv_hls.h"
