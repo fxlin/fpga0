@@ -45,10 +45,11 @@ kernel as an advanced integration exercise.
 |---|---|---|
 | [`rtl/llm_accel_axil.sv`](rtl/llm_accel_axil.sv) | the accelerator with an AXI4-Lite register interface; weights in block RAM | yes: full 603-call trace through AXI-Lite (`run_sim.sh`); placed and routed on its own in Vivado (`run_impl.sh`, numbers in Step 0) |
 | [`host/accel_driver.py`](host/accel_driver.py) | register-level driver + model backend | yes: generates text against the RTL (`test_driver.py`) |
-| [`host/f2_bar.py`](host/f2_bar.py) | poke/peek through AWS's `libfpga_mgmt` (ctypes) | no: needs an F2 instance |
-| [`host/run_on_f2.py`](host/run_on_f2.py) | loads weights, generates, checks against golden | driver path yes, F2 transport no |
-| [`cl/apply_to_cl.py`](cl/apply_to_cl.py) + [`cl/cl_llm_hookup.svh`](cl/cl_llm_hookup.svh) | turn AWS's CL_TEMPLATE into this CL | ran on the real CL_TEMPLATE (aws-fpga f2 branch, Oct 2026); result lints against AWS's `cl_ports.vh` |
-| [`cl/cl_llm_smoke_test.sv`](cl/cl_llm_smoke_test.sv) | test in AWS's own simulation environment | logic checked against a mock of AWS's `poke_ocl`/`peek_ocl`; not run in AWS's environment |
+| [`host/f2_bar.py`](host/f2_bar.py) | poke/peek through AWS's `libfpga_mgmt` (ctypes) | yes: verified unmodified on `f2.6xlarge` (2026-12-24) |
+| [`host/run_on_f2.py`](host/run_on_f2.py) | loads weights, generates, checks against golden | yes: verified on `f2.6xlarge` (2026-12-24, 0 mismatches) |
+| [`host/bench_pcie.py`](host/bench_pcie.py) | Exercise 1: times 100k `peek(ID)` and `poke(W_D0)` calls | yes: measured on `f2.6xlarge` (2026-12-24) |
+| [`cl/apply_to_cl.py`](cl/apply_to_cl.py) + [`cl/cl_llm_hookup.svh`](cl/cl_llm_hookup.svh) | turn AWS's CL_TEMPLATE into this CL | yes: ran on real CL_TEMPLATE (`aws-fpga` f2 branch) |
+| [`cl/cl_llm_smoke_test.sv`](cl/cl_llm_smoke_test.sv) | test in AWS's own simulation environment | yes: `TEST PASSED` in AWS HDK `xsim` (2026-12-12, 2026-12-24) |
 
 Register map: see the header of `llm_accel_axil.sv`. Weights load as 3 writes per beat — a beat
 being Lab 3's 80-bit stream word (16 int4 weights + 16-bit scale field), so three 32-bit
@@ -126,8 +127,9 @@ cd $CL_DIR/build/scripts
 ./aws_build_dcp_from_cl.py -c cl_llm --mode small_shell
 ```
 
-This runs Vivado synthesis and implementation of your CL together with the shell. Budget 1–2 hours
-on `r6i.2xlarge` (an estimate; AWS reports F2 builds being much faster than F1's). Then check the
+This runs Vivado synthesis and implementation of your CL together with the shell. Measured
+2026-12-12 (aws-fpga v2.4.1, `small_shell`, Vivado 2025.2 on an `r8a.4xlarge`): **8 min 41 s**,
+post-route slack +0.683 ns on `clk_main_a0` — this CL is tiny; budget more as yours grows. Then check the
 reports under `$CL_DIR/build/` for **timing**: the accelerator runs on `clk_main_a0`, 250 MHz by
 default. A negative WNS there must be fixed before going further: look at the failing path (Lab 6),
 or pick a slower clock recipe (see AWS's F2 Clock Recipes guide and `--clock_recipe_a`).
@@ -185,6 +187,31 @@ Expected: the FPGA's text equals the golden text, with `0 mismatches`. The progr
 - **engine time per token**: from the hardware's own cycle counter. Simulation predicts ~6,980
   cycles, i.e. ~28 µs at 250 MHz.
 - **wall time per token**: what you actually get from Python over PCIe.
+
+Measured on real **`f2.6xlarge`** hardware (`us-west-2c`, `agfi-01fa4923685e667cd`, 2026-12-24;
+loaded in **6.405 s**, `f2_bar.py` unmodified):
+
+```
+loaded 6916 weight beats in 0.02 s
+FPGA   : 'ROMEO:\nWhy, then the pardon the strangled and the strains,\nAnd then'
+golden : 'ROMEO:\nWhy, then the pardon the strangled and the strains,\nAnd then'
+603 GEMV calls, 0 mismatches vs golden
+engine time / token  : 6,979 cycles = 27.9 us at 250 MHz
+wall time / token    : 7.67 ms  (dominated by PCIe register round trips)
+```
+
+`host/bench_pcie.py` (Exercise 1, `N = 100,000`) on the same box:
+
+```
+peek(ID)   : 2.025 us/call  (493.7 kops/s)
+poke(W_D0) : 0.997 us/call  (1002.7 kops/s)
+ratio peek/poke: 2.03x
+predicted Lab 9 wall/token (4,991 txns/token): ~7.55 ms (bounds: 4.98..10.11 ms)
+```
+
+The 275× gap between **27.9 µs** of FPGA compute and **7.67 ms** of host wall time — predicted to
+within 1.6% from raw `peek`/`poke` latencies — is the cost of drawing the coprocessor boundary at
+"one GEMV" over AXI-Lite.
 
 **Terminate (or at least stop) the F2 instance as soon as you're done**: $1.98/h.
 
