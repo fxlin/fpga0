@@ -35,9 +35,9 @@ for bit.
 | Lab 9 hardware | needs AWS anyway | `f2.6xlarge` (1 FPGA) at $1.98/h, only while testing |
 | Cost | $0 for tools | **≈ $25–40 for the whole course** if you stop instances when idle |
 
-Setup for both paths: **[docs/03-setup-amd-tools.md](docs/03-setup-amd-tools.md)**.
+Setup for both paths: **[docs/PLAYBOOK-setup-amd-tools.md](docs/PLAYBOOK-setup-amd-tools.md)**.
 AWS from zero (account, budget, quotas, IAM role, instances, teardown, plus the cost breakdown
-and traps): **[docs/04-aws-setup.md](docs/04-aws-setup.md)**.
+and traps): **[docs/PLAYBOOK-aws-setup.md](docs/PLAYBOOK-aws-setup.md)**.
 
 Why 2025.2 and not the newest release: it's the version on AWS's current FPGA Developer AMI, and
 it's the last release under the old licensing. From 2026.1, Vivado's free tier limits the simulator
@@ -59,7 +59,7 @@ HLS labs: `./run_hls.sh [csim|csynth|cosim|impl|package|all]`. Lab 9: see its RE
 No AMD tools yet? Everything that simulates also runs with open-source tools, which is how
 this course was verified: `SIM=verilator ./run_sim.sh`, `./run_csim_gcc.sh` (HLS C simulation
 with plain g++), and the original cocotb testbenches (`pytest`). See
-[docs/03](docs/03-setup-amd-tools.md#open-source-fallback).
+[PLAYBOOK-setup-amd-tools](docs/PLAYBOOK-setup-amd-tools.md#open-source-fallback).
 
 **cocotb** ([cocotb.org](https://www.cocotb.org)) is a Python library for writing testbenches. It
 generates no RTL: the simulator (Verilator here) runs the SystemVerilog design and loads cocotb as
@@ -106,16 +106,20 @@ into 0 or 1.
 
 ## How to use this course
 
-0. Going the AWS route? Do steps 1–5 of [docs/04-aws-setup.md](docs/04-aws-setup.md) first: the
+0. Going the AWS route? Do steps 1–5 of [docs/PLAYBOOK-aws-setup.md](docs/PLAYBOOK-aws-setup.md) first: the
    quota approvals can take days, and you can read docs/00–01 while you wait.
 1. [docs/00-fpga-concepts.md](docs/00-fpga-concepts.md): the mental model (45 min)
 2. [docs/01-systemverilog-crash-course.md](docs/01-systemverilog-crash-course.md): alongside Lab 0
 3. Each lab's `README.md`, in order. Read the README, read the source (heavily commented), run it,
    then do at least one exercise. Breaking the RTL on purpose and watching the test catch it is
    the fastest way to learn.
-4. [docs/05-fpga-memory.md](docs/05-fpga-memory.md): the chip's memory blocks, alongside Lab 4
-5. [docs/02-llm-on-fpga-math.md](docs/02-llm-on-fpga-math.md): scaling the labs to real models and devices
-6. [docs/06-next-steps.md](docs/06-next-steps.md): where to go after the course
+4. [docs/02-fpga-memory.md](docs/02-fpga-memory.md): the chip's memory blocks, alongside Lab 4
+5. [docs/03-llm-on-fpga-math.md](docs/03-llm-on-fpga-math.md): scaling the labs to real models and devices
+6. [docs/04-next-steps.md](docs/04-next-steps.md): where to go after the course
+
+Playbooks & findings:
+- Playbooks: [setup AMD tools](docs/PLAYBOOK-setup-amd-tools.md) · [AWS setup](docs/PLAYBOOK-aws-setup.md) · [buying hardware](docs/PLAYBOOK-buying-hardware.md)
+- Findings: [F2 vs U50 comparison](docs/FINDING-f2-vs-u50-comparison.md) · [FPGA accelerator design space](docs/FINDING-fpga-accelerator-design-space.md)
 
 | Lab | Hardware concepts | AMD tool skills | Time |
 |---|---|---|---|
@@ -138,7 +142,7 @@ common/run_tb.sh         build + run a testbench (SIM=xsim default, or verilator
 common/run_impl.sh       Vivado OOC synth + P&R (common/vivado/impl_ooc.tcl)
 common/hls_tb/           C++ helpers for HLS testbenches
 common/hls_csim_shim/    AMD's open-source ap_int headers + hls::stream stand-in, for g++ csim only
-docs/aws/                IAM policy for the instances' role (used in docs/04)
+docs/aws/                IAM policy for the instances' role (used in PLAYBOOK-aws-setup.md)
 CLAUDE.md                context for Claude Code: commands, numerics contract, verification status
 labs/labN_*/rtl, tb/     hardware and its SystemVerilog testbench
 labs/lab5_tinyllm/       the model (numpy), "compiler", trace generator, training script (JAX)

@@ -88,11 +88,11 @@ estimates 17 DSPs for the same RTL because it gives every lane multiplier a DSP.
 
 ## Step 1: development instance
 
-Set up AWS with [docs/04](../../docs/04-aws-setup.md): the `fpga-dev` instance (FPGA Developer
+Set up AWS with [PLAYBOOK-aws-setup](../../docs/PLAYBOOK-aws-setup.md): the `fpga-dev` instance (FPGA Developer
 AMI ≥ 1.19.1, Vivado 2025.2, `r6i.2xlarge`) with the `fpga-dev-role` IAM role attached, the S3
 bucket `fpga-llm-101-afi-<account-id>`, aws-fpga cloned on the `f2` branch, and
 `source ~/aws-fpga/hdk_setup.sh` in your shell. Request the F-instance vCPU quota (24) now if you
-haven't yet ([docs/04 step 5](../../docs/04-aws-setup.md#5-request-vcpu-quotas-start-now)).
+haven't yet ([PLAYBOOK-aws-setup step 5](../../docs/PLAYBOOK-aws-setup.md#5-request-vcpu-quotas-start-now)).
 Run the long steps below inside `tmux`.
 
 ## Step 2: create the CL
@@ -168,7 +168,7 @@ If it ends in `failed`, the reason is in the `logs/` folder of your bucket.
 ## Step 6: run on F2
 
 Launch an **`f2.6xlarge`** with the same FPGA Developer AMI, in the same region
-([docs/04 step 13](../../docs/04-aws-setup.md#13-the-f2-instance-lab-9-step-6-only)). On it:
+([PLAYBOOK-aws-setup step 13](../../docs/PLAYBOOK-aws-setup.md#13-the-f2-instance-lab-9-step-6-only)). On it:
 
 ```bash
 git clone -b f2 https://github.com/aws/aws-fpga.git ~/aws-fpga
@@ -233,7 +233,7 @@ the card. Lab 5's exercises 3–5 and Lab 8's exercises are the way out.
 ## Cost of this lab
 
 About $8 of compute: ~4 h of `r6i.2xlarge` (CL sim + build) ≈ $2, and ~3 h of `f2.6xlarge` ≈ $6.
-Plus storage while volumes exist. Details: [docs/04's cost section](../../docs/04-aws-setup.md#what-this-course-costs).
+Plus storage while volumes exist. Details: [PLAYBOOK-aws-setup's cost section](../../docs/PLAYBOOK-aws-setup.md#what-this-course-costs).
 
 ## Troubleshooting
 
@@ -241,11 +241,11 @@ Plus storage while volumes exist. Details: [docs/04's cost section](../../docs/0
 |---|---|
 | `unexpected ID register 0xffffffff` / `0x00000000` | AFI not loaded in that slot, or a different AFI; check `fpga-describe-local-image` |
 | `fpga_pci_attach failed` | not root (use `sudo`), or the SDK isn't installed (`source sdk_setup.sh`) |
-| `create_afi.py` errors on S3 | bucket in another region, or the bucket name in the role policy doesn't match ([docs/04 step 7](../../docs/04-aws-setup.md#7-iam-role-for-the-instances)) |
-| `create_afi.py`: "Region 'us-east-1' does not support F2" or `--region: invalid choice` | the role lacks `ec2:DescribeInstanceTypeOfferings`, or the instance has no role ([docs/04 step 7](../../docs/04-aws-setup.md#7-iam-role-for-the-instances)) |
+| `create_afi.py` errors on S3 | bucket in another region, or the bucket name in the role policy doesn't match ([PLAYBOOK-aws-setup step 7](../../docs/PLAYBOOK-aws-setup.md#7-iam-role-for-the-instances)) |
+| `create_afi.py`: "Region 'us-east-1' does not support F2" or `--region: invalid choice` | the role lacks `ec2:DescribeInstanceTypeOfferings`, or the instance has no role ([PLAYBOOK-aws-setup step 7](../../docs/PLAYBOOK-aws-setup.md#7-iam-role-for-the-instances)) |
 | build reports a `.VIOLATED.dcp` / AFI behaves randomly | timing failed; `aws_build_dcp_from_cl.py` still packages it, with only a warning |
 | build finishes with negative WNS | fix timing first: an AFI that fails timing can misbehave in silent, random ways |
-| launch fails with a quota error | the F-instance vCPU quota ([docs/04 step 5](../../docs/04-aws-setup.md#5-request-vcpu-quotas-start-now)) |
+| launch fails with a quota error | the F-instance vCPU quota ([PLAYBOOK-aws-setup step 5](../../docs/PLAYBOOK-aws-setup.md#5-request-vcpu-quotas-start-now)) |
 | `cl_llm_smoke_test` doesn't exist | `apply_to_cl.py` wasn't run on this CL, or `Makefile.tests` was regenerated |
 
 ## Exercises

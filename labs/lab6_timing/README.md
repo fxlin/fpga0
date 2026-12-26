@@ -14,20 +14,52 @@ PERIOD=2.0 ./run_sweep.sh                     # tighter target (500 MHz)
 
 Each run is an out-of-context implementation (`common/vivado/impl_ooc.tcl`): synthesis, opt,
 place, physical optimization, route. Expect a few minutes per run on these small designs. The
-script collects one `RESULT` line per run into `build/results.md`. Fill in your own table:
+script collects one `RESULT` line per run into `build/results.md`. Measured with Vivado 2025.2 on
+the KU5P at the default 2.5 ns target (2026-11-21); compare with your own run:
 
-| run | WNS (ns) | Fmax est. | LUT | FF | DSP | critical path starts at |
-|---|---|---|---|---|---|---|
-| P=16, REG_PROD=0 | | | | | | |
-| P=16, REG_PROD=1 | | | | | | |
-| P=8 | | | | | | |
-| P=32 | | | | | | |
-| P=64 | | | | | | |
+| run | WNS (ns) | Fmax est. | LUT | FF | DSP | logic levels | critical path starts at |
+|---|---|---|---|---|---|---|---|
+| P=16, REG_PROD=0 | −1.121 | 276 MHz | 782 | 332 | 1 | 15 | `s1_x_reg` (into the multiplier) |
+| P=16, REG_PROD=1 | −0.143 | 378 MHz | 743 | 528 | 1 | 11 | `prod_t_reg` (into the adder tree) |
+| P=8 | +0.297 | 454 MHz | 414 | 335 | 1 | 7 | `prod_t_reg` |
+| P=32 | −0.440 | 340 MHz | 1,395 | 937 | 1 | 12 | `prod_t_reg` |
+| P=64 | −1.471 | 252 MHz | 2,707 | 1,686 | 1 | 14 | `prod_t_reg` |
+
+Only P=8 meets 400 MHz; the target is deliberately tight so that the reports have something to
+show. The product register bought 276 → 378 MHz for 196 flip-flops, and moved the critical path
+from "activation register through multiplier and adder tree" to "product register through adder
+tree". Every critical path ends at `s2_sum_reg`, the register after the tree.
+
+The Fmax column depends on the target, because Vivado stops optimizing once timing is met. The same
+P=16, REG_PROD=1 engine reports 320 MHz at a 4 ns target (WNS +0.876 ns), and P=64 reports
+239 MHz there (WNS −0.189 ns): on the KU5P, P=64 narrowly misses F2's 250 MHz clock.
 
 For reference, the open-source flow on a slow Lattice ECP5 (`extras/opensource_synth`) measured
-**58.9 MHz → 98.2 MHz** for REG_PROD 0 → 1, with the critical path moving from "multiplier into
-adder tree" to "product register through adder tree". UltraScale+ is a much faster family, so your
-absolute numbers will be several times higher. *What* limits the clock is what transfers.
+**58.9 MHz → 98.2 MHz** for REG_PROD 0 → 1, with the same move of the critical path. UltraScale+
+is a much faster family, so the absolute numbers are several times higher. *What* limits the clock
+is what transfers.
+
+### The first run of this sweep was three times slower
+
+Before `(* use_dsp = "no" *)` was added to the lane products in `gemv_w4a8.sv`, the same sweep
+gave this (REG_PROD=1, 2.5 ns target):
+
+| P | Fmax est. | logic levels on the critical path |
+|---|---|---|
+| 8 | 316 MHz | not recorded |
+| 16 | 170 MHz | 31 (16 CARRY8 + 15 LUT2; counted in the 4 ns run) |
+| 32 | 85 MHz | not recorded |
+| 64 | 42 MHz | 128 (65 CARRY8 + 63 LUT2) |
+
+Fmax halving each time P doubles means the path grows linearly with P, and the logic levels
+confirm it: P−1 adders in a row, where a balanced tree has log2(P) levels. Simulation was
+bit-exact throughout, so no testbench could have caught it. The cause is Vivado's DSP inference:
+it reads "products feeding an adder tree" as a multiply-accumulate cascade (the way DSP slices
+chain), then finds a 4×8 multiply too small for a DSP and builds the cascade from LUTs anyway.
+Things that did **not** fix it: rewriting the tree with explicit levels or `generate` loops,
+`-directive PerformanceOptimized`, `-max_dsp 0`, and giving synthesis the clock constraint.
+Forcing DSPs with `use_dsp = "yes"` was worse (22 DSPs, 94 MHz, 15 DSP adders in series).
+Remove the attribute and rerun to see it yourself.
 
 ## Reading the reports
 
@@ -59,15 +91,18 @@ broken down by module in the hierarchical version.
 1. **REG_PROD=0 vs 1.** Same function (Lab 3's testbench passes both), one extra pipeline stage.
    Where does the critical path start and end in each? How many flip-flops did the register cost,
    and how much clock did it buy?
-2. **DSP mapping.** Did Vivado put each 4×8-bit multiply in its own DSP48E2 (a 27×18 multiplier,
-   ~93% idle), or build some in LUTs? Try `SYNTH_OPTS="-max_dsp 0" ./run_sweep.sh` to force LUT
-   multipliers and compare LUT count and Fmax.
-3. **Scaling with P.** DSPs should grow ~1 per lane. LUTs and FFs grow with the adder tree and
-   pipeline registers. Does Fmax hold as P grows? The tree gets one level deeper every time P
-   doubles.
+2. **DSP mapping.** Vivado builds every 4×8-bit lane multiply from LUTs; putting each in its own
+   DSP48E2 (a 27×18 multiplier) would leave ~93% of it idle. The single DSP is the 24×16-bit
+   scale multiply with the row accumulator. Find it in `util_hier.rpt`, then try
+   `SYNTH_OPTS="-max_dsp 0" ./run_sweep.sh` to push that one into LUTs too and compare LUT count
+   and Fmax.
+3. **Scaling with P.** DSPs stay at 1. LUTs and FFs grow with the lanes, the adder tree and the
+   pipeline registers: about 41 LUTs and 24 FFs per lane between P=8 and P=64. Fmax falls as P
+   grows because the tree gets one level deeper every time P doubles and the lanes spread out
+   (routing is 61% of the P=64 critical path).
 4. **The real target.** On F2 the shell gives you `clk_main_a0` at 250 MHz (4 ns). With
    `PART=xcvu47p-fsvh2892-2-e PERIOD=4.0`, how much margin does P=64 have? To keep up with HBM you'd
-   need thousands of lanes (see [docs/02](../../docs/02-llm-on-fpga-math.md)). Extrapolate:
+   need thousands of lanes (see [docs/03](../../docs/03-llm-on-fpga-math.md)). Extrapolate:
    which resource runs out first, and what would the adder tree's depth be?
 
 ## Exercises

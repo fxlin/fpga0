@@ -65,7 +65,7 @@ the bitstream.
 the read inside `always_ff` is what *allows* synthesis to use a block RAM (BRAMs can't do
 asynchronous reads). That's why the unit has 1 cycle of latency and `out_valid` is `in_valid`
 delayed by a register. Every RAM read in a pipeline costs a stage; designs are planned around
-it ([docs/05](../../docs/05-fpga-memory.md) covers the memory blocks in full). Whether the tool
+it ([docs/02](../../docs/02-fpga-memory.md) covers the memory blocks in full). Whether the tool
 actually picks a BRAM is its call. Vivado 2025.2 does (`./run_impl.sh`, KU5P):
 **one RAMB18E2, 1 LUT, 1 FF**, the flip-flop being `out_valid`. Yosys turns the same smooth table
 into ~50 LUTs instead (see `extras/opensource_synth`). Force either choice with

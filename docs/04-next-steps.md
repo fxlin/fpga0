@@ -1,4 +1,4 @@
-# 06 · Next steps
+# 04 · Next steps
 
 ## After the course: the highest-value exercises
 
@@ -21,6 +21,12 @@
    can never overflow instead of hoping random tests hit the corner.
 5. **Timing closure at scale**: floorplanning (pblocks), super-logic-region (SLR) crossings on big
    devices like the VU47P, and clock-domain crossings between the shell's clocks and yours.
+
+## Your own hardware
+
+Everything above runs in simulation or on rented AWS silicon. If you want a board you own —
+and to know which cheap ones the free Vivado license can actually build for — see
+[PLAYBOOK-buying-hardware.md](PLAYBOOK-buying-hardware.md).
 
 ## Reading list
 

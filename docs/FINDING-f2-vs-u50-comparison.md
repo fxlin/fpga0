@@ -1,4 +1,4 @@
-# 08 · AWS EC2 F2 vs Local AMD Alveo U50 — Full Comparison
+# Finding · AWS EC2 F2 vs Local AMD Alveo U50 — Full Comparison
 
 Measured head-to-head comparison between **AWS EC2 F2** (`f2.6xlarge`, AMD Virtex UltraScale+
 VU47P, 3 SLRs, 16 GiB HBM2, `projectx` `us-west-2`, AMI 1.19.4 / Vivado 2025.2) and a local
@@ -8,6 +8,52 @@ VU47P, 3 SLRs, 16 GiB HBM2, `projectx` `us-west-2`, AMI 1.19.4 / Vivado 2025.2) 
 
 For raw logs, exact timestamps, and teardown checks see
 [`FINDINGS-2026-12-24-aws-f2-run.md`](../FINDINGS-2026-12-24-aws-f2-run.md).
+
+---
+
+## Conclusion: Advice to Developers
+
+1. **Run a hybrid workflow — offload everything pre-build to `akita-fpga-va`, use AWS only for the
+   final VU47P DCP and short `f2.6xlarge` runs.**
+   Verilator (~1 s), Vitis HLS `v++ -c` (37 s), KU5P/U50 OOC (~2 min), and even the full 2-stack
+   HBM2 + XDMA AWS HDK `xsim` (`16m04s` vs `14m00s` on AWS) all run on `akita-fpga-va` at **$0**
+   with no VU47P license. Always arm `sudo shutdown -h +60` on every EC2 launch, pass SSH keepalives
+   (`-o ServerAliveInterval=30 -o ServerAliveCountMax=60`), and terminate immediately after DCP
+   upload or hardware runs.
+
+2. **Use our local Alveo U50 for iteration velocity; use AWS F2 for capacity and burst scale
+   (not cost savings).**
+   Our entire 4-track bring-up cost only **~$2.38** on AWS — a `$4,000` U50 takes **`325–1,923`
+   active dev days** to break even. The U50's real advantage is **developer speed**: **5.1× less
+   glue code** (`295` vs `1,514` LOC), zero SystemVerilog wrapper code, zero AFI wait, and zero
+   cloud/driver ops. Reach for AWS F2 when we need 16 GiB HBM2 / 3-SLR VU47P silicon, parallel
+   multi-node Vivado builds, or cloud-reproducible runs.
+
+3. **Default to C++ Vitis HLS for compute kernels, and reuse our F2 shell wrapper.**
+   Don't re-pay the ~1.2k-LOC F2 shell integration cost. Keep compute in portable C++ HLS and drop
+   new kernels straight into [`extras/f2_hls_hbm_llm/`](../extras/f2_hls_hbm_llm/README.md)
+   (`llm_hls_f2_wrapper.sv`, already fixed for `cl_axi_sc_2x2` `SUPPORTS_NARROW_BURST=0`). Reserve
+   hand-written SystemVerilog for cycle-critical or custom streaming datapaths.
+
+4. **Split control plane and data plane — use BAR0 only for CSRs, never to move tensors word by word.**
+   BAR0 (the AWS Shell's OCL / AXI4-Lite MMIO window) handles one 32-bit word (4 bytes) per PCIe
+   transaction with no bursting: measured `poke` = **`0.997 µs`** (~4 MB/s) and `peek` =
+   **`2.025 µs`** (~2 MB/s). Pushing activations and reading results word by word in Lab 9 took
+   **4,991 transactions/token**, inflating `27.9 µs` of compute to **`7.67 ms/tok`** (**275×**
+   overhead — 99.6% spent moving data). Keep BAR0 strictly for control (base addresses, shapes,
+   `ap_start`, status) and move all weights, activations, and outputs in bulk bursts over **DMA
+   (XDMA / XRT) + HBM2** (GB/s class), which immediately cut wall time **3.6–4.5×** (`2.156 ms/tok`
+   F2, `1.689 ms/tok` U50). The next big speedup is fusing multi-layer execution on-chip so host
+   dispatch happens once per token instead of 9× per token — and using pinned/batched DMA instead of
+   per-call Python `os.pwrite`/`os.pread`.
+
+5. **Trim F2 build turnaround, and skip buying a commercial VU47P license.**
+   Strip the unused 64 GiB DDR4 controller (`SH_DDR`) from HBM-only CLs, add
+   `read_checkpoint -incremental` for kernel-only tweaks, and bypass `create_afi.py` (use
+   `aws s3 cp` + `aws ec2 create-fpga-image --region us-west-2` under `projectx` SCP). Only put a
+   VU47P license on `akita-fpga-va` if free academic AMD XUP floating licenses are available — a
+   `~$3.6k–$4.6k` commercial license takes **~6,000+ AWS builds** (`~$0.60`/build on `r8a.4xlarge`)
+   to pay back.
 
 ---
 

@@ -35,7 +35,7 @@ Consequences that shape everything:
 For an LLM engine, three numbers dominate: **DSP count** (multipliers), **on-chip SRAM**
 (activations, KV tiles, buffers), and **external memory bandwidth** (weights). LUTs are the
 glue, and also a source of multipliers for very low-bit math (Lab 6 measures that). The memory
-blocks get their own doc: [05-fpga-memory.md](05-fpga-memory.md).
+blocks get their own doc: [02-fpga-memory.md](02-fpga-memory.md).
 
 The DSP numbers are worth internalizing. A DSP48E2 (UltraScale+) computes `P = A*B + C` with a
 27×18 multiplier and a **48-bit** accumulator. That's why Lab 3's accumulator is 48 bits: that
@@ -173,4 +173,4 @@ tokens/s  ≤  memory bandwidth  /  bytes of weights (+ KV cache) per token
 The hardware's job is to **consume the weight stream at full memory bandwidth** with as little
 else in the way as possible. Lab 3's engine eats P int4 weights per cycle; at 300 MHz with
 P=16 that's 2.4 GB/s. A V80's HBM peak of 820 GB/s would need P ≈ 5,500 lanes. See
-[02-llm-on-fpga-math.md](02-llm-on-fpga-math.md).
+[03-llm-on-fpga-math.md](03-llm-on-fpga-math.md).

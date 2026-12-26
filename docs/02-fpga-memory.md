@@ -1,4 +1,4 @@
-# 05 · On-chip memory: distributed RAM, block RAM, UltraRAM
+# 02 · On-chip memory: distributed RAM, block RAM, UltraRAM
 
 Read this alongside Lab 4 (first BRAM) and before Lab 9 (buffers between the host and the
 engine). [00-fpga-concepts.md](00-fpga-concepts.md#2-whats-on-the-chip) listed the memory blocks
@@ -20,7 +20,7 @@ part (KU5P, from AMD's Kintex UltraScale+ product table):
 
 In GPU terms: flip-flops are registers, BRAM/URAM play the role of shared memory / L1 — a fixed,
 fast, precious resource you budget explicitly — and DDR/HBM is the capacity tier where weights
-live ([02-llm-on-fpga-math.md](02-llm-on-fpga-math.md)).
+live ([03-llm-on-fpga-math.md](03-llm-on-fpga-math.md)).
 
 ## 2. Block RAM: a resource you occupy, not build
 
@@ -108,7 +108,7 @@ here, keeping block RAM for the many small, oddly-shaped buffers.
 
 None of it holds an LLM's weights: the KU5P's 16.9 Mb of BRAM + 18 Mb of URAM together are
 ~4.4 MB. Weights stream from off-chip DRAM/HBM, and on-chip SRAM's job is to hold everything
-else close to the datapath ([02-llm-on-fpga-math.md](02-llm-on-fpga-math.md)).
+else close to the datapath ([03-llm-on-fpga-math.md](03-llm-on-fpga-math.md)).
 
 ## 7. Bandwidth by instantiation
 

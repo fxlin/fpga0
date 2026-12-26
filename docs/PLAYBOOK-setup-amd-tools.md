@@ -1,4 +1,4 @@
-# 03 · Setting up the AMD tools: local x86 machine or AWS
+# Playbook · Setting up the AMD tools: local x86 machine or AWS
 
 Pick one path for Labs 0–8. Lab 9 needs AWS either way (it runs on an F2 FPGA).
 
@@ -7,8 +7,8 @@ Pick one path for Labs 0–8. Lab 9 needs AWS either way (it runs on an F2 FPGA)
 | Good if | you have a Linux workstation with RAM and disk to spare | you don't, or you'll do Lab 9 anyway |
 | Tools | Vivado + Vitis 2025.2, free edition, self-installed | preinstalled on the FPGA Developer AMI |
 | Device for Labs 0–8 | KU5P (`xcku5p-ffvb676-2-e`) | KU5P, or F2's VU47P (`xcvu47p-fsvh2892-2-e`) |
-| Setup time | 2–4 h (mostly downloading ~100 GB) | ~1 h, plus waiting for quota approvals ([04](04-aws-setup.md)) |
-| Cost | $0 | ≈ $0.50/h while the instance runs, see [04's cost section](04-aws-setup.md#what-this-course-costs) |
+| Setup time | 2–4 h (mostly downloading ~100 GB) | ~1 h, plus waiting for quota approvals ([PLAYBOOK-aws-setup](PLAYBOOK-aws-setup.md)) |
+| Cost | $0 | ≈ $0.50/h while the instance runs, see [PLAYBOOK-aws-setup's cost section](PLAYBOOK-aws-setup.md#what-this-course-costs) |
 
 An Apple Silicon Mac can't run Vivado. Use Path B, or the open-source fallback at the end.
 
@@ -72,7 +72,7 @@ cd labs/lab0_counter && ./run_sim.sh && ./run_impl.sh
 
 ## Path B: AWS
 
-**Step-by-step guide: [04-aws-setup.md](04-aws-setup.md)** (account, budget, quotas, key pair,
+**Step-by-step guide: [PLAYBOOK-aws-setup.md](PLAYBOOK-aws-setup.md)** (account, budget, quotas, key pair,
 IAM role, S3 bucket, instances, daily routine, teardown). The short version:
 
 - Account on the **Paid** plan (the Free plan blocks the AMI and these instance types), MFA,

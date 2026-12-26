@@ -1,4 +1,4 @@
-# 04 · AWS from zero: account, guardrails, instances, cost
+# Playbook · AWS from zero: account, guardrails, instances, cost
 
 This guide takes you from no AWS account to the setup the course uses:
 
@@ -262,6 +262,15 @@ EC2 → Instances → **Launch instances**:
 | Advanced details → Shutdown behavior | Stop (the default) |
 
 **Launch**, then wait for *Running* and *2/2 checks passed* (a minute or two).
+
+**Don't buy cores for Vivado — buy clock speed.** During the Lab 9 CL build on a 16-vCPU
+`r8a.4xlarge` (2026-12-12) exactly one core sat at 100% nearly throughout: synthesis and
+place-and-route are dominated by single-threaded phases (Vivado parallelizes a few steps, with a
+default cap of 8 threads, but the critical path is sequential). What actually sizes the instance
+is RAM — a VU47P shell build peaks in the tens of GB, and running out mid-build is the expensive
+failure. So prefer the highest-frequency family that reaches 64 GiB: `r8a.2xlarge` (8 vCPU,
+64 GiB, 4.5 GHz, ~$0.64/h) builds faster than `r6i.2xlarge` (3.5 GHz, $0.504/h) for a ~27% price
+premium, and a 4xlarge of anything is wasted money.
 
 ## 10. Connect and set up (first time)
 

@@ -129,7 +129,7 @@ never let the memory stream wait.
 
 **2.4 GB/s.** P=16 int4 lanes = 8 bytes/cycle × 300 MHz. To swallow an AMD Alveo V80's 820 GB/s
 of HBM you'd need P ≈ 5,500 lanes (2,733 bytes/cycle). For the VU47P in AWS F2 (16 GiB HBM, up to
-460 GiB/s), P ≈ 3,300. See [docs/02](../../docs/02-llm-on-fpga-math.md).
+460 GiB/s), P ≈ 3,300. See [docs/03](../../docs/03-llm-on-fpga-math.md).
 
 ## Exercises
 

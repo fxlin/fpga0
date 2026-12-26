@@ -1,4 +1,4 @@
-# 02 · From the labs to a real LLM accelerator: the math
+# 03 · From the labs to a real LLM accelerator: the math
 
 The labs build a 16-lane engine. This page scales the same reasoning to real devices and models.
 
@@ -33,8 +33,10 @@ lanes needed     = 2 × BW / f_clk
 
 Two things to take from the table:
 
-- **The DSP budget is not the constraint.** One DSP per lane fits on both FPGAs. Lab 6 also
-  measured ~100 LUTs per lane if you build the multipliers from fabric instead.
+- **The DSP budget is not the constraint.** One DSP per lane would fit on both FPGAs, and Vivado
+  doesn't even use them for this: it builds each int4×int8 lane from LUTs. Lab 6 measured about
+  41 LUTs and 24 flip-flops per lane on a KU5P (Vivado 2025.2), adder tree and pipeline registers
+  included.
 - **Peak ≠ achieved.** AMD's own V80 board documentation quotes HBM bandwidth "approaching
   460 GB/s" for its reference design, vs the 820 GB/s datasheet peak. Getting high utilization
   means keeping every HBM pseudo-channel busy with long bursts: weight layout across channels

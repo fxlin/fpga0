@@ -13,15 +13,42 @@ engine in Vitis HLS (Labs 7–8) → AXI-Lite wrapper + host driver on AWS F2 (L
 
 | Environment | What works |
 |---|---|
-| macOS laptop | no Vivado/Vitis (AMD doesn't ship them for macOS). Python, `SIM=verilator ./run_sim.sh` (Verilator ≥ 5.036), `pytest` (cocotb), `run_csim_gcc.sh` (written for Linux g++; untested with Apple clang) |
-| AWS `fpga-dev` (r6i.2xlarge, FPGA Developer AMI ≥ 1.19.1) | everything except loading an AFI; see `docs/04-aws-setup.md` |
+| macOS laptop | no Vivado/Vitis (AMD doesn't ship them for macOS). Verilator 5.054 (Homebrew) and a venv at `.venv/` (`source .venv/bin/activate`): `./run_sim.sh` (falls back to Verilator when `xvlog` is absent), `pytest` (cocotb), `run_csim_gcc.sh` (passes with Apple clang 16), `extras/opensource_synth` |
+| `minibox` (local x86 Linux, `ssh minibox`) | Labs 0–8 with Vivado/Vitis 2025.2 on the KU5P, plus Verilator 5.054; see "minibox" below |
+| AWS `fpga-dev` (r6i.2xlarge, FPGA Developer AMI ≥ 1.19.1) | everything except loading an AFI; see `docs/PLAYBOOK-aws-setup.md` |
 | AWS `fpga-run` (f2.6xlarge) | Lab 9 step 6 only |
-| local x86 Linux/Windows with Vivado 2025.2 | Labs 0–8 on the default KU5P part (free license); `docs/03` |
+| local x86 Linux/Windows with Vivado 2025.2 | Labs 0–8 on the default KU5P part (free license); `docs/PLAYBOOK-setup-amd-tools.md` |
+
+## minibox (the local AMD-tools machine)
+
+Ubuntu 22.04.5, 40 threads, 62 GB RAM. Set up 2026-11-21. Reach it with `ssh minibox`.
+
+- **AMD tools:** Vivado + Vitis 2025.2 (free edition, Kintex UltraScale+ devices only, 76 GB) at
+  `/tools/Xilinx/2025.2`. `/tools/Xilinx` is a symlink to `/mnt/data/Xilinx` (the NVMe data disk;
+  `/` is too small). No VU47P: F2 builds stay on AWS. The AR000039913 xsim patch is not applied
+  and no testbench has needed it.
+- **Open-source tools:** Verilator 5.054 built from source into `/usr/local` (source in
+  `~/build_tools/verilator`); Python venv at `~/workspace-fpga/venv` (numpy, cocotb, pytest, yowasp).
+- **Environment:** `source ~/workspace-fpga/env.sh` activates the venv and sources both
+  `settings64.sh` files. `~/.bashrc` is untouched, so every new shell needs it.
+- **Repo:** `~/workspace-fpga/fpga0` is a plain rsync copy of the Mac's working tree, not a git
+  remote. Push edits before running:
+  `rsync -a --exclude build/ --exclude sim_build/ --exclude .venv/ ./ minibox:workspace-fpga/fpga0/`
+- **Run from the Mac:**
+  `ssh minibox 'source ~/workspace-fpga/env.sh && cd ~/workspace-fpga/fpga0/labs/lab0_counter && ./run_impl.sh'`
+  Lab 0's `run_impl.sh` takes about 2 minutes, nearly all fixed Vivado overhead.
+- **Viewing results:** the Vivado GUI needs a display (minibox's desktop, or a Windows Vivado
+  2025.2 opening a copied `build/impl/<top>/routed.dcp`). X11 forwarding from the Mac is not set up.
+- **Do not rerun AMD's `installLibs.sh`:** its `libc6-dev-i386` step pulls in `gcc-multilib`, which
+  makes apt remove the machine's aarch64 cross compilers (`gcc`/`g++-aarch64-linux-gnu` 11 and 7).
+  It has already run once and the compilers were restored afterwards.
+- **Installer leftovers:** `/mnt/data/Xilinx-installer/` (unpacked web installer and the batch
+  config `vitis_ku5p.cfg`, reusable to add devices with `xsetup -b Add`).
 
 ## Commands
 
 ```bash
-labs/labN_*/run_sim.sh                # self-checking SV testbench; SIM=xsim (default) | verilator
+labs/labN_*/run_sim.sh                # self-checking SV testbench; SIM=xsim (default; Verilator if no xvlog) | verilator
 labs/labN_*/run_impl.sh               # Vivado OOC synth+impl; env PART (default xcku5p-ffvb676-2-e;
                                       #   F2: xcvu47p-fsvh2892-2-e), PERIOD ns (default 4.0)
 labs/lab3_gemv: REG_PROD=0|1 ./run_sim.sh
@@ -54,7 +81,42 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
 - **Run and passing (open-source tools):** all SV testbenches under Verilator 5.054, Labs 7–8 g++
   csim, 7 cocotb tests (incl. the Lab 9 host driver against the RTL), Yosys synthesis of
   `llm_accel_axil`, and `apply_to_cl.py` on AWS's real CL_TEMPLATE plus a lint against `cl_ports.vh`.
-- **Never run:** xsim, every Vivado/Vitis step, the AWS CL build, AFI creation, and the F2 run.
+- **Run and passing (AMD tools, 2026-11-21, Vivado/Vitis 2025.2 on minibox, KU5P, without the
+  AR000039913 xsim patch):** all SV testbenches under xsim (Labs 0–5, 9, and Lab 3 with
+  `REG_PROD=1` and `0`); `run_impl.sh` for Labs 0–4 and 9 at 4.0 ns (Lab 0: WNS 3.380 ns, 6 LUT,
+  8 FF; Lab 3 P=16: WNS 0.876 ns, 724 LUT, 528 FF, 1 DSP; Lab 9 `llm_accel_axil`: WNS 0.994 ns,
+  1,053 LUT, 1,124 FF, 19 RAMB36, 1 DSP); the Lab 6 sweep at 2.5 ns (table in its README); Lab 7
+  `run_hls.sh csim`, `csynth` and `impl` (WNS 1.606 ns); Lab 8 `csynth` and `impl` (WNS 1.162 ns).
+  The measured numbers live in the lab READMEs; rerun and update them if the RTL changes.
+- **Run and passing (AWS `fpga-dev` r8a.4xlarge, FPGA Developer AMI 1.19.2, Vivado 2025.2,
+  2026-12-12):** VU47P OOC builds at 4.0 ns (Lab 0: WNS 2.813 ns; Lab 9 `llm_accel_axil`:
+  WNS 0.632 ns, 1,052 LUT, 19 RAMB36, 1 DSP; the `extras/impl_bench` N-sweep, table in its
+  README); `cl_llm_smoke_test` in AWS's sim environment (aws-fpga v2.4.1, TEST PASSED first
+  try); the CL DCP build (`--mode small_shell`, 8 min 41 s on that box, post-route slack
+  +0.683 ns on the 250 MHz `clk_main_a0`); AFI creation (**afi-0afc42f10b8283a7f** /
+  **agfi-0ba479ccc6db0c540**, state `available`, S3 bucket `fpga-llm-101-afi-356648481585`).
+- **Run and passing (AWS `projectx` `us-west-2`, AMI 1.19.4 / Vivado 2025.2, 2026-12-24 — full report in
+  [`FINDINGS-2026-12-24-aws-f2-run.md`](FINDINGS-2026-12-24-aws-f2-run.md)):**
+  - **Real `f2.6xlarge` — `cl_llm` (Lab 9, `small_shell`, BRAM + OCL @ 250 MHz):**
+    `afi-07660c25047c9812d` / **`agfi-01fa4923685e667cd`** (build 600 s, WNS `+0.683 ns`, AFI 13m10s,
+    load 6.405 s). **603/603 GEMV calls, 0 mismatches**, exact Shakespeare text, engine 6,979 cycles
+    (`27.9 µs/tok`), wall `7.67 ms/tok`; Exercise 1 PCIe benchmark: `peek=2.025 µs`, `poke=0.997 µs`.
+  - **Real `f2.6xlarge` — `cl_labs_0_4` (Labs 0/1/2/4 workbench, `small_shell`):**
+    `afi-099cc680d0e5d33d2` / **`agfi-0b7f90b2ffb3eb6cd`** (build 582 s, WNS `+0.711 ns`, AFI 13m06s,
+    load 6.386 s). **ALL LABS 0/1/2/4 PASSED**, measured `clk_main_a0 = 250.00 MHz`.
+  - **Real `f2.6xlarge` — `cl_llm_hbm` (Lab 8 HLS kernel, `xdma_shell`, 16 GiB HBM2 + XDMA @ 250 MHz):**
+    `afi-0ca21aca75fb2f4b5` / **`agfi-02a56e2a548e5a798`** (build 33m30s, WNS `+0.018 ns`, WHS
+    `+0.006 ns`, AFI 19m28s, load 28.193 s). **603/603 GEMV calls, 0 mismatches**, `dbg=0x00000000`,
+    weights `0.08 ms` warm / `0.18 ms` cold, engine 82,461 cyc (`329.8 µs/tok`), kernel wait
+    `0.480 ms/tok` pure (`53.3 µs/call`), wall `2.156 ms/tok` pure / `2.434 ms/tok` verified.
+  - **Real Alveo U50 (`akita-fpga-va`, Vitis 2022.1, 200 MHz) — `extras/u50_vitis_llm/`:**
+    exact same 33 Lab 8 HLS Verilog files (build 46m21s, WNS `+0.055 ns`). **603/603 GEMV calls,
+    0 mismatches**, kernel wait `0.618 ms/tok` pure (`68.7 µs/call`), wall `1.689 ms/tok` pure /
+    `2.066 ms/tok` verified.
+  - **`akita-fpga-va` AWS HDK `xsim` offload:** all 4 Shell-BFM tests PASSED (`cl_llm` cold 81 s,
+    `cl_labs_0_4` warm 20 s, `cl_llm` warm 20 s, `cl_llm_hbm` 2-stack HBM2+XDMA 16m04s vs 14m00s AWS).
+- **Never run:** Lab 7 cosim/package, Lab 8 Vitis csim/cosim/package, and `extras/u50_bitstream`
+  (raw RTL bitstream flow; Lab 8 Vitis `.xclbin` flow is verified above).
   The first real run of each is a shakedown. When one runs, fix what breaks, replace the "not run"
   notes, and fill the READMEs' Vivado tables with measured numbers.
 
@@ -63,11 +125,13 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
 - Testbenches self-check and must print `TEST PASSED`; `common/run_tb.sh` greps for it.
 - SystemVerilog TB trap: a declaration *with initializer* inside a loop in an `initial` block is
   static (evaluated once). Declare, then assign. Use `task automatic`. Already bit us twice.
-- `common/vivado/impl_ooc.tcl` prints one `RESULT key=value ...` line (`Fmax=`, not `Fmax~`);
+- `common/vivado/impl_ooc.tcl` prints one `RESULT key=value ...` line (`Fmax=`, not `Fmax~`).
+  Its resource counts are read from `report_utilization` so they match `util.rpt` (counting cells
+  reported 9 "DSPs" per DSP48E2); `WNS=n/a` means no register-to-register path (Lab 4);
   `lab6_timing/summarize.py` parses it.
 - Vitis HLS `.cfg` files: comments on their own lines, never trailing.
 - RTL must also pass Verilator lint (`-Wall`) and stay Yosys-compatible (no `parameter string`).
-- Docs are numbered `docs/00–06`; cross-links use GitHub heading anchors. Keep them valid.
+- Docs are split into curriculum tutorials (`docs/00–04`), playbooks (`docs/PLAYBOOK-*`), and findings (`docs/FINDING-*`); cross-links use GitHub heading anchors. Keep them valid.
 - Prose: concise, technically precise, concrete numbers. Recompute any arithmetic (costs,
   throughput, bit widths) before writing it. AWS/AMD facts (prices, quotas, versions, licenses)
   change: cite the source and date, and say plainly what wasn't verified.
@@ -75,6 +139,11 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
 ## Known gotchas
 
 - Verilator UNOPTFLAT on packed-array adder trees: use an `always_comb` in-place reduction.
+- Vivado turns "small products into an adder tree" into a chain of P−1 adders (its DSP
+  multiply-accumulate inference, then LUT fallback): 163 MHz instead of 320 MHz at P=16. Keep
+  `(* use_dsp = "no" *)` on the lane products in `dot_stream.sv` and `gemv_w4a8.sv`. Recoding the
+  tree, `-directive PerformanceOptimized` and `-max_dsp 0` do not help. Check logic levels in
+  `critical_paths.rpt` after any change to that datapath.
 - Signed ROM index: index with `x_q[7:0]`, not a signed `x_q`.
 - Ubuntu 24.04 (the AMI) rejects `pip install --user`: use `apt install python3-numpy`.
 - AWS: new accounts need the Paid plan; default vCPU quotas are Standard 5 and F 0;
@@ -85,5 +154,5 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
 
 ## Open items
 
-- First real runs of the AMD/AWS flows (see Verification status).
+- Remaining first real runs of the AMD/AWS flows (see Verification status).
 - Offered but not done: PowerShell/.bat versions of the run scripts for native Windows.
