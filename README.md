@@ -110,9 +110,10 @@ into 0 or 1.
    quota approvals can take days, and you can read docs/00–01 while you wait.
 1. [docs/00-fpga-concepts.md](docs/00-fpga-concepts.md): the mental model (45 min)
 2. [docs/01-systemverilog-crash-course.md](docs/01-systemverilog-crash-course.md): alongside Lab 0
-3. Each lab's `README.md`, in order. Read the README, read the source (heavily commented), run it,
-   then do at least one exercise. Breaking the RTL on purpose and watching the test catch it is
-   the fastest way to learn.
+3. Each lab's `README.md`, in order. Each starts with a short tutorial on the design and concepts,
+   followed by a code map, `How to run`, and `Results`. Read the tutorial and the heavily commented
+   source first, then run the lab and inspect the outputs. Breaking the RTL on purpose and watching
+   the test catch it is the fastest way to learn.
 4. [docs/02-fpga-memory.md](docs/02-fpga-memory.md): the chip's memory blocks, alongside Lab 4
 5. [docs/03-llm-on-fpga-math.md](docs/03-llm-on-fpga-math.md): scaling the labs to real models and devices
 6. [docs/04-next-steps.md](docs/04-next-steps.md): where to go after the course
@@ -159,11 +160,16 @@ patch script was run on AWS's real CL_TEMPLATE and the result lints against AWS'
 
 Verified with the AMD tools (Vivado/Vitis 2025.2 on a local x86 Linux machine, KU5P part,
 2026-11-21): every testbench under xsim; `run_impl.sh` for Labs 0–4 and 9 and the Lab 6 sweep;
-Vitis HLS C synthesis and implementation for Labs 7 and 8. The Vivado numbers in the lab READMEs
-come from these runs. At a 4 ns (250 MHz) target the P=16 engine closes with +0.876 ns of slack
-and the Lab 9 accelerator with +0.994 ns.
+Vitis HLS C synthesis and implementation for Labs 7 and 8. At a 4 ns (250 MHz) target the P=16
+engine closes with +0.876 ns of slack and the Lab 9 accelerator with +0.994 ns.
 
-**Not run:** HLS co-simulation and IP packaging, anything on the VU47P part, and Lab 9's AWS build,
-AFI and on-hardware run (no F2 instance yet). The scripts use documented 2025.2 commands, but treat
-the first run of each as a shakedown: the first Vivado runs here found a summary-script bug and
-an adder tree that Vivado had built as a chain (Lab 6 tells that story).
+Verified on real FPGA hardware (2026-12-24, full report in
+[`docs/FINDINGS-2026-12-24-aws-f2-run.md`](docs/FINDINGS-2026-12-24-aws-f2-run.md)): AWS `f2.6xlarge`
+(`cl_llm` Lab 9 on `small_shell` at 250 MHz: 603/603 GEMVs, 0 mismatches, 27.9 µs/tok engine vs.
+7.67 ms/tok wall; `cl_labs_0_4` workbench; and `cl_llm_hbm` running Lab 8's 33 HLS Verilog files
+over HBM2 + XDMA at 2.156 ms/tok), plus Alveo U50 running the same Lab 8 HLS kernel at 200 MHz
+(1.689 ms/tok).
+
+**Not run:** local Vitis HLS co-simulation and IP packaging (Labs 7–8), and `extras/u50_bitstream`
+(raw RTL U50 flow). The scripts use documented 2025.2 commands; treat the first run of each as a
+shakedown.

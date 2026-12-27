@@ -7,7 +7,7 @@ local AMD Alveo U50 on `akita-fpga-va` (Vitis 2022.1, `xilinx_u50_gen3x16_xdma_5
 All temporary EC2 instances have been terminated (`describe-instances` returned `[]`).
 
 See also the consolidated guide and cost/complexity analysis in
-[`docs/FINDING-f2-vs-u50-comparison.md`](docs/FINDING-f2-vs-u50-comparison.md).
+[`FINDING-f2-vs-u50-comparison.md`](FINDING-f2-vs-u50-comparison.md).
 
 ---
 

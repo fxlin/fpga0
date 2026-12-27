@@ -7,7 +7,7 @@ VU47P, 3 SLRs, 16 GiB HBM2, `projectx` `us-west-2`, AMI 1.19.4 / Vivado 2025.2) 
 **603 GEMV calls**, 54.0 KiB int4 weights / 67.5 KiB on the wire, 6,916 beats/token).
 
 For raw logs, exact timestamps, and teardown checks see
-[`FINDINGS-2026-12-24-aws-f2-run.md`](../FINDINGS-2026-12-24-aws-f2-run.md).
+[`FINDINGS-2026-12-24-aws-f2-run.md`](FINDINGS-2026-12-24-aws-f2-run.md).
 
 ---
 

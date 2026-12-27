@@ -96,7 +96,7 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
   +0.683 ns on the 250 MHz `clk_main_a0`); AFI creation (**afi-0afc42f10b8283a7f** /
   **agfi-0ba479ccc6db0c540**, state `available`, S3 bucket `fpga-llm-101-afi-356648481585`).
 - **Run and passing (AWS `projectx` `us-west-2`, AMI 1.19.4 / Vivado 2025.2, 2026-12-24 — full report in
-  [`FINDINGS-2026-12-24-aws-f2-run.md`](FINDINGS-2026-12-24-aws-f2-run.md)):**
+  [`docs/FINDINGS-2026-12-24-aws-f2-run.md`](docs/FINDINGS-2026-12-24-aws-f2-run.md)):**
   - **Real `f2.6xlarge` — `cl_llm` (Lab 9, `small_shell`, BRAM + OCL @ 250 MHz):**
     `afi-07660c25047c9812d` / **`agfi-01fa4923685e667cd`** (build 600 s, WNS `+0.683 ns`, AFI 13m10s,
     load 6.405 s). **603/603 GEMV calls, 0 mismatches**, exact Shakespeare text, engine 6,979 cycles
@@ -132,6 +132,7 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
 - Vitis HLS `.cfg` files: comments on their own lines, never trailing.
 - RTL must also pass Verilator lint (`-Wall`) and stay Yosys-compatible (no `parameter string`).
 - Docs are split into curriculum tutorials (`docs/00–04`), playbooks (`docs/PLAYBOOK-*`), and findings (`docs/FINDING-*`); cross-links use GitHub heading anchors. Keep them valid.
+- Lab READMEs (`labs/labN_*/README.md`): short tutorial first (overall design, new ideas/concepts with natural topic headings, code map — no run commands mixed in), then `---`, then `## How to run`, then `## Results`. No `## Exercises` section.
 - Prose: concise, technically precise, concrete numbers. Recompute any arithmetic (costs,
   throughput, bit widths) before writing it. AWS/AMD facts (prices, quotas, versions, licenses)
   change: cite the source and date, and say plainly what wasn't verified.

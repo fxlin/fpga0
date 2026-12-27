@@ -1,64 +1,104 @@
 # Lab 1 · MAC: the atom of every matmul
 
-**Goal:** build an INT8 multiply-accumulate unit and get signed arithmetic and bit widths
-exactly right. Every matrix engine, from a TPU to Lab 5's accelerator, is thousands of these.
+**Goal:** build an INT8 multiply-accumulate (MAC) unit — the arithmetic atom inside every matrix
+engine — and get signed arithmetic, bit growth, and FPGA DSP inference right.
+
+## Overall design
 
 ```
-acc <- (clear ? 0 : acc) + a * b         one per cycle, when in_valid
+               a (int8) ──┐
+                          ├─► [ × ] ─► prod (int16) ─► sign-extend ─► prod_ext (int32)
+               b (int8) ──┘                                                 │
+                                                                            ▼
+                                            clear ? 0 : acc ───────────► [ + ]
+                                                   ▲                        │
+                                                   │     ┌───────────┐      │
+                                                   └─────┤ acc (FF)  │◄─────┘  (when in_valid)
+                                                         └─────┬─────┘
+                                                               ▼
+                                                           acc (int32)
 ```
 
-## Run
+On every rising clock edge where `in_valid` is high, `mac_int8` updates its 32-bit signed
+accumulator:
+
+```text
+acc <- (clear ? 0 : acc) + a * b
+```
+
+**Bubble-free `clear`.** Rather than taking a separate idle cycle to zero `acc`, `clear` arrives
+*together with* the first `(a, b)` pair of a new dot product. The mux (`base = clear ? 32'sd0 : acc`)
+substitutes `0` into the adder input, so a new dot product starts in the exact cycle the previous
+one finishes with zero wasted cycles. Small control choices like this are the difference between
+90% and 99% utilization in larger streaming pipelines.
+
+## Signed arithmetic and bit growth
+
+**Bit growth.** Multiplying two 8-bit signed integers has an asymmetric extreme:
+`-128 × -128 = +16,384`, which requires **16 signed bits** (15 signed bits top out at `+16,383`).
+Summing $N$ such products requires $16 + \lceil \log_2 N \rceil$ bits to guarantee no overflow. A
+32-bit signed accumulator therefore holds up to $2^{31} / 2^{14} = 131{,}072$ worst-case terms
+safely. Every datapath in this course sizes its widths the same way — in Lab 3, `int4 × int8`
+products need 12 bits, group sums need 24 bits, and the scaled row sum needs 48 bits.
+
+**Verilog signedness.** In SystemVerilog, an expression is signed *only* when every operand is
+signed; mixing in a single unsigned vector silently turns the operation unsigned. `mac_int8`
+declares `a`, `b`, `prod`, `prod_ext`, `base`, and `acc` explicitly `signed`, and widens `prod` to
+32 bits with an explicit sign extension (`{{16{prod[15]}}, prod}`) that replicates the sign bit
+`prod[15]` into the upper 16 bits.
+
+## DSP slices vs. LUT fabric
+
+An AMD UltraScale+ **DSP48E2** slice is a hard silicon block containing a `27 × 18` signed
+multiplier, an adder, a 48-bit accumulator register, and clear/load muxes — almost a 1-to-1 match
+for `mac_int8`.
+
+Yet what the synthesizer *actually* maps to depends on its cost heuristics. By default, Vivado
+treats an `8 × 8` multiply as too small to justify spending a `27 × 18` DSP slice and builds both
+the multiplier and the 32-bit accumulator out of LUTs and carry chains (`CARRY8`). Only when
+instructed explicitly with `(* use_dsp = "yes" *)` does it pack the entire module — accumulator
+register included — into a single DSP48E2 with zero LUTs and zero fabric flip-flops.
+
+Tools do not always pick the mapping you expect; checking utilization reports after synthesis is
+mandatory in performance-critical RTL (a lesson that returns with bigger consequences in Labs 2, 4,
+and 6).
+
+## Code map
+
+| File | Role |
+|---|---|
+| [`rtl/mac_int8.sv`](rtl/mac_int8.sv) | INT8 signed MAC with bubble-free `clear` and 32-bit accumulator |
+| [`tb/tb_mac.sv`](tb/tb_mac.sv) | Streams 50 random dot products (lengths 1–300, 20% bubbles) + worst-case run against `longint` golden math |
+| [`test_mac.py`](test_mac.py) | Optional cocotb (Python/numpy) mirror of the testbench |
+
+---
+
+## How to run
 
 ```bash
-./run_sim.sh       # 50 random dot products + a worst-case run
-./run_impl.sh      # Vivado: how is the MAC mapped? look for DSP48E2 in build/impl/mac_int8/util.rpt
+./run_sim.sh                 # 50 random dot products + worst-case corner run
+./run_impl.sh                # Vivado OOC synthesis + P&R (default KU5P, 4.0 ns)
+pytest labs/lab1_mac         # optional cocotb test (from repo root)
 ```
 
-```
+After `./run_impl.sh`, inspect `build/impl/mac_int8/util.rpt` and `util_hier.rpt` to see whether
+the multiplier and accumulator landed in LUTs/CARRY8 or in a `DSP48E2`. Adding
+`(* use_dsp = "yes" *)` in front of `module mac_int8` reproduces the second row of the table below.
+
+## Results
+
+Expected simulation output:
+
+```text
 50 random dot products + worst case match
 TEST PASSED
 ```
 
-## Read
+Measured resource mapping on the KU5P at a 4.0 ns target (Vivado 2025.2, with Yosys estimate for
+comparison):
 
-[`rtl/mac_int8.sv`](rtl/mac_int8.sv), then [`tb/tb_mac.sv`](tb/tb_mac.sv). The testbench
-streams two random int8 vectors (lengths 1–300, with 20% idle cycles where `in_valid=0`) and
-computes the expected dot product with ordinary SystemVerilog `longint` arithmetic.
-
-## Concepts
-
-**Bit growth.** The extreme product is `-128 × -128 = +16384`, which needs 16 signed bits
-(15 bits only reach +16383). Summing N products needs `16 + ceil(log2 N)` bits, so a 32-bit
-accumulator is safe for 2³¹ / 2¹⁴ = 131,072 worst-case terms. In Lab 3, int4 × int8 products
-need 12 bits, group sums 24, and the scaled row sum 48.
-
-**Signedness.** `a * b` is signed only because *both* `a` and `b` are declared `signed`. The
-explicit sign extension `{{16{prod[15]}}, prod}` copies the sign bit into the upper 16 bits.
-
-**This is a DSP slice.** An AMD DSP48E2 is literally "multiplier + adder + 48-bit accumulator
-register + clear/load control", so this whole module *could* live in one DSP. What a tool
-actually does is another matter: the open-source Yosys puts the multiply in one DSP48E2 but builds
-the accumulator in fabric (32 LUTs + 32 flip-flops + 8 carry blocks). Tools don't always find the
-best mapping, which is why performance-critical designs sometimes instantiate DSP primitives
-directly. Check what Vivado does with `./run_impl.sh` (exercise 5).
-
-**`clear` without a bubble.** `clear` arrives *with* the first element of a new vector, so a new
-dot product starts in the same cycle the old one would have continued, and no cycle is wasted.
-Small control choices like this are the difference between 90% and 99% utilization later.
-
-## Exercises
-
-1. **Break it on purpose.** Change the sign extension to zero extension:
-   `assign prod_ext = {16'b0, prod};`. Run the test. The random dot products fail. Would the
-   worst-case run alone have caught it? (Hint: what is the sign of `-128 × -128`?)
-2. Add **saturation**: if the true sum would exceed int32, clamp to `2³¹-1` / `-2³¹` instead of
-   wrapping. You'll need one extra bit of accumulator to detect overflow. Add a test that
-   overflows on purpose.
-3. With a **16-bit accumulator**, what's the longest vector of worst-case values you can sum
-   safely? Prove it with a test that passes at length L and fails at L+1.
-4. Make it a **2-stage pipeline** (register the product, then accumulate). What changes in the
-   testbench timing? (This is exactly what Lab 2 does for P lanes.)
-5. **Synthesize it.** `./run_impl.sh`, then open `build/impl/mac_int8/util.rpt` and
-   `util_hier.rpt`. How many DSP48E2s, LUTs, flip-flops? Did Vivado absorb the 32-bit
-   accumulator into the DSP (its 48-bit P register) or build it in fabric? Then remove the
-   `clear` mux (always accumulate) and run again. Does the mapping change?
+| Tool / setting | DSP48E2 | LUT | FF | CARRY8 | WNS |
+|---|---:|---:|---:|---:|---:|
+| Vivado, default (`./run_impl.sh`) | 0 | 93 | 32 | 12 | +3.153 ns |
+| Vivado, `(* use_dsp = "yes" *)` on `mac_int8` | 1 | 0 | 0 | 0 | +3.173 ns |
+| Yosys (`synth_xilinx`, estimate) | 1 | 32 | 32 | 8 | not measured |

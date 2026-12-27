@@ -1,149 +1,129 @@
 # Lab 3 · W4A8 GEMV engine: the decode workhorse
 
-**Goal:** build the module that does ~all the work of LLM decode at batch 1: multiply a
-quantized weight matrix, streamed from memory, by an activation vector held on chip.
+**Goal:** turn Lab 2's streaming dot product into the core compute engine for batch-1 LLM decode:
+multiply a group-quantized `int4` weight matrix, streamed from memory, by an `int8` activation
+vector held on chip.
+
+```text
+y[n] = Σ_g  m[n,g] · ( Σ_{k∈g} q[n,k] · x[k] )       q: int4   x: int8   m: uint16 group scale
+```
+
+## Overall design
 
 ```
-y[n] = Σ_g  m[n,g] · ( Σ_{k∈g} q[n,k] · x[k] )        q: int4   x: int8   m: uint16 group scale
+                      act_we/addr/wdata (host writes x once per GEMV)
+                                    │
+                                    ▼
+                           ┌──────────────────┐
+ w_data (16×int4) ──► S1 ─►│ act buffer x[kb] │─► P int4×int8 ─►[M]─► adder ─► S2 ─► group ─► S3 ─► ×scale ─► S4 ─► row ─► S5 ─► y (int48)
+ w_scale (on last          └──────────────────┘   multipliers         tree           psum           (DSP)           acc
+ beat of group)
 ```
-fxl: each element in output y - sum over weight groups
 
-## Run
+One **beat** on the weight stream is 80 bits wide at `P=16`: 16 packed `int4` weights (lane 0 in
+the LSBs) plus a 16-bit group scale mantissa `w_scale` that is meaningful on the final beat of each
+group. A matrix row of `K=256` weights spans `cfg_kb = K/P = 16` beats, divided into scale groups
+of `cfg_gb = G/P` beats.
+
+The datapath has 5 pipeline stages (6 when `REG_PROD=1` inserts the optional product register `[M]`
+between the multipliers and the adder tree, analyzed in Lab 6) and uses the same global-stall
+`valid`/`ready` flow control as Lab 2.
+
+## The W4A8 numerics contract
+
+[`common/quant.py`](../../common/quant.py) defines the single bit-exact contract shared by RTL,
+HLS, and host software:
+
+- **Weights (`int4`, group size `G=32` along `K`):** each group's floating-point scale `s` is split
+  into a per-tensor float `S = max(s)` and a per-group `uint16` mantissa
+  `m = round(s / S · 2^15)` (`SCALE_SHIFT = 15`).
+- **Activations (`int8`):** one floating-point scale `sx` per vector.
+- **No floating point in hardware:** because `S` and `sx` are constant across all groups of a
+  tensor, they factor out of the row sum. The engine computes the exact integer `y_int` (48-bit
+  signed), and the host multiplies once per output row by `S · sx / 2^15` (`dequant_output`). The
+  hardware has no port for `S` or `sx`.
+
+## Streaming dataflow without a central FSM
+
+- **Weights stream, activations stay.** At batch 1, each weight is read once per token and
+  discarded, so weights stream continuously through `w_data`. The activation vector `x` is reused
+  by every matrix row, so the host loads it once into a small on-chip RAM (`act_mem`: `MAX_KB`
+  words of `8P` bits) via a simple memory-mapped write port (`act_we`, `act_addr`, `act_wdata` —
+  no handshake, because a RAM can always accept a write; the contract is "load all of `x`, then
+  stream weights"). For a `256 × 256` GEMV, `act_mem` is written in 16 cycles and read 256 times
+  across 4,096 beats.
+- **Position counters and traveling flags (no central FSM).** There is no `state` register and no
+  `case` statement. Two counters (`kb_cnt` within a row, `gb_cnt` within a group) derive `in_glast`
+  and `in_rlast` on each accepted beat and address `act_mem[kb_cnt]`. From `S1` onward, those flags
+  ride down the pipeline next to the data they describe (`s1_glast`, `m_glast`, `s2_glast`, …), so
+  each `always_ff` stage acts purely on the beat arriving at its input — even with several beats in
+  flight and arbitrary stalls.
+- **Two-level accumulation.** Lane products (`int4 × int8`, 12 bits) sum through the balanced adder
+  tree (`12 + log2 P` bits) into a 24-bit integer group partial sum (`S3`). Only when a group
+  completes (`s2_glast`) does `S4` multiply that 24-bit sum by the 17-bit signed-extended `uint16`
+  scale (a single `DSP48E2` multiply) and accumulate it into the 48-bit row accumulator (`S5`).
+  Amortizing the scale multiply over `G/P` beats is why group-wise quantization is nearly free in
+  hardware.
+
+## Hardware correctness, quantization error, and bandwidth
+
+- **Bit-exact vs. accurate enough.** Hardware verification compares the RTL's 48-bit integers
+  against `gemv_w4a8_golden` bit for bit (0 mismatches across random shapes, group sizes, and
+  stalls). Quantization error vs. float32 (~9–14% relative error on Gaussian weights with symmetric
+  4-bit absmax: step $\approx \max/7 \approx 0.3\sigma$, rounding noise $\approx 0.09\sigma$) is a
+  separate modeling question evaluated at the model level in Lab 5.
+- **Golden-vector testbenches.** `gen_vectors.py` writes stimulus and expected integer outputs as
+  `.hex` files; `tb_gemv.sv` loads them with `$readmemh` and checks bit-exactness under random
+  stalls — keeping model math out of SystemVerilog while working in every simulator.
+- **Bandwidth view.** At `P=16` int4 lanes and 300 MHz, the engine consumes `8 B/cycle × 300 MHz =
+  2.4 GB/s`. Keeping up with a datacenter FPGA's HBM (460 GiB/s on AWS F2's VU47P; 820 GB/s on
+  Alveo V80) scales $P$ into the thousands (see [docs/03-llm-on-fpga-math.md](../../docs/03-llm-on-fpga-math.md)).
+
+## Code map
+
+| File | Role |
+|---|---|
+| [`../../common/quant.py`](../../common/quant.py) | W4A8 numerics contract and bit-exact numpy reference (`gemv_w4a8_golden`) |
+| [`rtl/gemv_w4a8.sv`](rtl/gemv_w4a8.sv) | W4A8 streaming GEMV engine (`act_mem`, counters, 5/6-stage pipeline) |
+| [`gen_vectors.py`](gen_vectors.py) | Deterministic golden-vector generator (`.hex` stimulus and expected outputs) |
+| [`tb/tb_gemv.sv`](tb/tb_gemv.sv) | SystemVerilog testbench replaying 12 random shapes + `256×256` peak throughput check |
+| [`test_gemv.py`](test_gemv.py) | Optional cocotb (Python/numpy) mirror of the testbench |
+
+---
+
+## How to run
 
 ```bash
-./run_sim.sh                  # generates golden vectors (numpy), then simulates REG_PROD=1
-REG_PROD=0 ./run_sim.sh       # the variant without the product register: same results
+./run_sim.sh                  # generates golden vectors, simulates REG_PROD=1
+REG_PROD=0 ./run_sim.sh       # variant without the product register: identical bit-exact results
 ./run_impl.sh                 # Vivado OOC implementation at 250 MHz (P=16, REG_PROD=1)
+P=32 ./run_impl.sh            # wider 32-lane synthesis + P&R
+pytest labs/lab3_gemv         # optional cocotb test (from repo root)
 ```
 
-```
-test  0: N= 35 K=192 G=64   W4A8 rel. error vs float = 12.51%     <- from gen_vectors.py
+## Results
+
+Expected simulation output:
+
+```text
+test  0: N= 35 K=192 G=64   W4A8 rel. error vs float = 12.51%
 ...
-test 12: N=256 K=256 G=32   4096 beats in  4101 cycles  bit-exact  <- from the testbench
+test 12: N=256 K=256 G=32   4096 beats in  4101 cycles  bit-exact
 REG_PROD=1 throughput: 4096 beats in 4101 cycles = 99.9% of peak
 TEST PASSED
 ```
 
-## Read, in this order
+4,096 beats finish in 4,101 cycles (1 beat/cycle plus 5 cycles of pipeline drain): in a
+bandwidth-bound workload, the engine never lets the weight stream wait.
 
-1. [`../../common/quant.py`](../../common/quant.py): the **numerics contract**. The docstring
-   at the top is the whole spec: how float weights become `(q, m, S)`, how activations become
-   `(xq, sx)`, and the exact integer formula the hardware computes. `gemv_w4a8_golden` is the
-   bit-exact reference.
-2. [`rtl/gemv_w4a8.sv`](rtl/gemv_w4a8.sv): the engine.
-3. [`gen_vectors.py`](gen_vectors.py) and [`tb/tb_gemv.sv`](tb/tb_gemv.sv): Python writes the
-   inputs and expected outputs as `.hex` files; the SystemVerilog testbench `$readmemh`s them,
-   plays them through the engine with random stalls, and compares bit for bit. This "golden
-   vectors" style works in every simulator and keeps the testbench free of model math.
+Measured out-of-context implementation on the KU5P at a 4.0 ns / 250 MHz target (Vivado 2025.2,
+`REG_PROD=1`):
 
-## The design
+| Lanes (`P`) | LUT | FF | DSP48E2 | WNS | Fmax est. |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 724 | 528 | 1 | +0.876 ns | 320 MHz |
+| 32 | 1,370 | 913 | 1 | +0.486 ns | 285 MHz |
 
-```
-                      act_we/addr/data (host writes x once per GEMV)
-                                   │
-                                   ▼
-                          ┌──────────────────┐
- w_data (16×int4) ──►S1──►│ act buffer x[kb] │──► P int4×int8 ──►[M]──► adder ──►S2──► group  ──►S3──► ×scale ──►S4──► row  ──►S5──► y (int48)
- w_scale (on last         └──────────────────┘     multipliers           tree             psum                (DSP)            acc
- beat of each group)
-```
-
-- **What a beat is here.** One valid/ready transfer of the weight stream, 80 bits on the wire:
-  16 int4 weights (lane 0 in the LSBs) plus a 16-bit scale-mantissa field that is meaningful
-  only on a group's last beat. A row of K=256 weights is kb = K/P = 16 beats.
-- **Weights stream, activations stay.** Each weight is used once per token, so it's streamed
-  (from HBM in a real system). The activation vector is reused by every row, so it's written
-  once into a small on-chip RAM (`act_mem`: K/P words of 8P bits) and read every cycle.
-- **Position counters, not addresses.** The engine doesn't receive "row n, column k" with
-  each beat. It counts beats (`kb_cnt`, `gb_cnt`) and derives "last beat of a group" and "last
-  beat of a row". The stream is just bits; structure comes from configuration (`cfg_kb`,
-  `cfg_gb`). That's how real DMA-fed engines work, and why the host must send exactly
-  `rows × K/P` beats.
-- **Two-level accumulation.** Integer partial sums per group of G weights (24 bits), then one
-  multiply by the group's scale (24 × 17 bits, a single DSP), then a 48-bit row accumulator.
-  The scale multiply happens once per G/P beats, not once per weight. That's why group-wise
-  quantization is cheap in hardware.
-- **Flags travel with data.** `glast`/`rlast` ride down the pipeline next to the values they
-  describe, so stalls can't separate them.
-- **Same flow control as Lab 2**: global stall when the output is blocked.
-
-## Reading the RTL: questions that come up
-
-**Is this a big FSM?** No. There is no `state` register and no `case`. The module is a RAM
-(`act_mem`), two counters (`kb_cnt`, `gb_cnt`) and a pipeline. The counters produce `in_glast`
-and `in_rlast`; from there the flags are copied stage to stage with the data, so each stage only
-looks at the flags that arrive with its own beat. Several beats are in flight at once, which is
-why a central FSM would be the harder design.
-
-**What is each `always_ff` block?** One pipeline stage's set of registers
-([docs/01](../../docs/01-systemverilog-crash-course.md#three-ways-to-describe-logic) explains the
-keyword). S1 holds `s1_valid`, `s1_w`, `s1_x`, `s1_scale`, `s1_glast`, `s1_rlast`: 211 flip-flops at P=16, all
-describing the same beat. The combinational logic between two blocks is the work done in one
-cycle, and the slowest such gap sets Fmax (Lab 6). Every block has the same shape: clear the
-valid bit on `rst || clear`, otherwise on `advance` take the previous stage's values and do one
-step of math.
-
-**The activation port: "memory-mapped write, no handshake".** `act_we`, `act_addr` and
-`act_wdata` are a RAM write port. `act_addr` is one address `$clog2(MAX_KB)` bits wide (4 bits for
-16 words), not a list; it takes a different value on each cycle of the load. A write happens only
-on edges where `act_we` is 1, and there is no `ready`: a RAM can always accept a write. The cost
-is that nothing stops the host from overwriting `x` while a GEMV is reading it, so the rule is
-"write all of `x`, then stream weights".
-
-**How often is `act_mem` written and read?** Written once per GEMV call: K/P words, one per cycle
-(16 cycles for K=256). Read on every accepted weight beat, at address `kb_cnt`: the beat at
-position `kb` in a row carries columns `P·kb` to `P·kb + P−1` and needs exactly word `kb` of `x`.
-`kb_cnt` wraps at the end of each row, so a 256×256 GEMV writes `x` in 16 cycles and then reads
-all of it 256 times over 4,096 beats. That reuse is why `x` sits in on-chip RAM while the weights,
-each used once, are streamed.
-
-**Where is `S`?** Not in the hardware. Each group's float scale `s` is split as
-`s ≈ m × S / 2^15`, with `S = max(s)` over the tensor and `m` a uint16. `S` is the same for every
-group, so it factors out of the row sum: the engine multiplies by the integer `m` and outputs
-`y_int`, and the host multiplies once per output by `S × sx / 2^15` (`dequant_output` in
-`quant.py`). The engine has no port for `S` or `sx`.
-
-## Things to notice in the results
-
-**What it costs in Vivado.** `./run_impl.sh` on the KU5P at a 4 ns target (Vivado 2025.2, P=16,
-REG_PROD=1): **724 LUTs, 528 FFs, 1 DSP48E2, WNS +0.876 ns** (Fmax est. 320 MHz), so the engine
-meets F2's 250 MHz clock with margin. The one DSP is the group-scale multiply and row accumulator
-(S4–S5). The 16 int4×int8 lane multipliers are LUTs: Vivado does not spend a 27×18 DSP on a
-4×8 product, and the `use_dsp = "no"` attribute on `prod` makes that explicit (without it the
-adder tree degrades into a chain; Lab 6 has the numbers).
-
-**Bit-exact, not "close".** 12 random shapes, random group sizes, random input bubbles and
-output backpressure: every output integer equals numpy's. Then *separately* we measure
-quantization error vs float math (~9-14% here). Keep those two questions apart: "is the
-hardware right?" (must be exactly yes) and "is the number format good enough?" (a modeling
-question you answer in Python, before writing RTL).
-
-**Why ~10% error?** Random Gaussian weights with 4-bit symmetric absmax quantization: step size ≈
-max/7 ≈ 0.3σ, rounding noise ≈ step/√12 ≈ 0.09σ. Group size 16 → ~8.5%, 64 → ~10.7% (measured on
-large matrices). Real LLM weights behave similarly, which is why methods like AWQ/GPTQ exist,
-and why Lab 5 measures *model-level* quality (bits/char) rather than per-matrix error.
-
-**99.9% of peak.** 4096 beats in 4101 cycles: one beat per cycle, plus a few cycles for the
-pipeline to drain after the last beat. This is the number that matters: in a bandwidth-bound workload, the engine's job is to
-never let the memory stream wait.
-
-**2.4 GB/s.** P=16 int4 lanes = 8 bytes/cycle × 300 MHz. To swallow an AMD Alveo V80's 820 GB/s
-of HBM you'd need P ≈ 5,500 lanes (2,733 bytes/cycle). For the VU47P in AWS F2 (16 GiB HBM, up to
-460 GiB/s), P ≈ 3,300. See [docs/03](../../docs/03-llm-on-fpga-math.md).
-
-## Exercises
-
-1. **Accumulator width.** Set `ACC_W = 32`. Build `q`, `m`, `xq` by hand (the quantizer never
-   produces -8 or -128, it's symmetric) with all weights = -8, activations = -128, scales =
-   32768, K = 256, and confirm the golden model and RTL now disagree. What's the smallest safe
-   `ACC_W` for K ≤ 256, G = 32? (Work it out in powers of two first.)
-2. **INT8 weight mode** (for attention): in decode, attention scores are `K_cache · q`, also a
-   GEMV, but over int8 KV-cache entries instead of int4 weights. Add a `cfg_w8` mode where each
-   beat carries P/2 int8 weights. Reuse the adder tree.
-3. **Double-buffer the activations.** Add a second `act_mem` bank so the host can load GEMV
-   i+1's vector while GEMV i streams. Lab 5 measures how much this would save.
-4. **Asymmetric quantization.** Add a per-group zero-point: `Σ (q - z)·x = Σ q·x - z·Σx`.
-   Notice the second term only needs Σx per group, computed once per activation vector.
-5. **Bigger P.** Change `P` to 32 in `gen_vectors.py` and run again. What breaks (hint: group
-   sizes, and `G % P == 0`), and why does the engine itself not care? Then `P=32 ./run_impl.sh`:
-   how do DSPs, LUTs and Fmax change? (Measured: 1,370 LUTs, 913 FFs, 1 DSP, WNS +0.486 ns.)
+The single `DSP48E2` is the `24 × 17` group-scale multiply and 48-bit row accumulator (`S4`–`S5`).
+All `P` `int4 × int8` lane multipliers live in LUTs (`(* use_dsp = "no" *)` keeps the adder tree
+balanced; Lab 6 measures what happens without it).
