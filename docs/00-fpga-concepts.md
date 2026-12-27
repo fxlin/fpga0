@@ -1,72 +1,38 @@
 # 00 · FPGA concepts: the mental model
 
-Read this before Lab 0. It's the minimum theory you need. Everything here comes back in the labs.
+Read before Lab 0. Core rule: **an FPGA does not run a program — it *becomes* your circuit.**
 
-## 1. What an FPGA is
+## 1. Software vs. hardware
 
-A CPU or GPU runs a *program*: a sequence of instructions over fixed hardware. An FPGA has no
-program. It is a sea of small configurable blocks plus a programmable wiring network, and the
-"bitstream" you load sets every switch so the chip *becomes* your circuit. Your design isn't
-executed; it is instantiated.
+A CPU or GPU executes instructions on fixed silicon. An **FPGA** (*Field-Programmable Gate Array*)
+has no instruction stream: it is a grid of small configurable logic cells inside a programmable
+wiring network (together, the **fabric**). Compiling a design produces a **bitstream** that sets
+millions of switches so the chip physically wires itself into your circuit.
 
-Consequences that shape everything:
+Your design is **instantiated**, not executed:
 
-- **Everything runs in parallel, all the time.** 5,000 multipliers in your design means 5,000
-  physical multipliers working every clock cycle. Nothing is "called."
-- **There is one heartbeat: the clock.** On every rising edge, every flip-flop in the design
-  captures its input at the same instant. Between edges, combinational logic settles.
-- **Speed = clock frequency × work per cycle.** FPGAs clock slowly (typically 200–500 MHz for
-  big designs vs ~2 GHz for a GPU), so they win only by doing a lot per cycle, exactly the
-  right thing for each workload.
+- **True spatial parallelism.** 5,000 multipliers in your design means 5,000 physical multipliers
+  computing every clock cycle. Nothing is "called."
+- **Speed = clock frequency × work per cycle.** Programmable routing is slower than ASIC metal, so
+  large FPGA designs clock at **200–500 MHz** (vs. ~2 GHz on a GPU). FPGAs win on work per cycle.
+- **Explicit data movement.** No hardware cache hides latency; you place every buffer and schedule
+  every transfer.
 
-## 2. What's on the chip
-
-| Block | What it is | Count on an AMD Alveo V80 (Versal XCV80) |
-|---|---|---|
-| **LUT** (look-up table) | 6-input truth table: any boolean function of 6 bits | 2.6 M |
-| **FF** (flip-flop) | 1 bit of state, updates on the clock edge | ~5.1 M |
-| **Carry chain** | fast dedicated wiring for adders | (inside the logic blocks) |
-| **DSP slice** (DSP58) | hard multiplier + adder + accumulator (27×24 mult, 58-bit acc) | 10,848 |
-| **Block RAM** | 36 Kb dual-port SRAM blocks | 132 Mb total |
-| **UltraRAM** | 288 Kb SRAM blocks, larger and less flexible | 541 Mb total |
-| **HBM** | DRAM stacks in the package, behind a hardened controller + NoC | 32 GB, 820 GB/s peak |
-| **Transceivers / hard IP** | PCIe Gen5, 100G/400G Ethernet MACs, etc. | 4× QSFP56 on the card |
-
-For an LLM engine, three numbers dominate: **DSP count** (multipliers), **on-chip SRAM**
-(activations, KV tiles, buffers), and **external memory bandwidth** (weights). LUTs are the
-glue, and also a source of multipliers for very low-bit math (Lab 6 measures that). The memory
-blocks get their own doc: [02-fpga-memory.md](02-fpga-memory.md).
-
-The DSP numbers are worth internalizing. A DSP48E2 (UltraScale+) computes `P = A*B + C` with a
-27×18 multiplier and a **48-bit** accumulator. That's why Lab 3's accumulator is 48 bits: that
-width is free inside a DSP.
-
-## 3. The design flow
-
-```
- RTL (.sv)  ──►  lint + simulate  ──►  synthesis  ──►  place & route  ──►  timing  ──►  bitstream  ──►  hardware
-            (Vivado xsim;          (Vivado:          (Vivado:            (did every     (on F2: AWS
-            Verilator)             RTL -> LUTs,      where each cell     path fit in     turns your
-            seconds                FFs, DSPs, RAMs)  goes, wires)        one period?)    DCP into an AFI)
-                                   minutes           minutes – hours
-```
-
-- **Simulation** proves the design is *logically* correct. It is fast and has full visibility.
-  You live here.
-- **Synthesis** turns RTL into the chip's primitives. It tells you resource usage.
-- **Place and route** puts each primitive somewhere on the die and wires them. Only now are wire
-  delays known, so only now do you know the real maximum clock (**Fmax**).
-- **Timing closure** = making every register-to-register path fit within one clock period.
-  On a big design (a V80 at 70% full) a single P&R run takes hours, and closing timing can take
-  weeks. This is a large share of real FPGA engineering effort; Lab 6 gives you a small taste.
-
-## 4. Thinking in hardware
+## 2. Clocks, logic, state, and streams
 
 ### Registers and combinational logic
 
-Every synchronous design is: registers → combinational logic → registers → … The clock period
-must be longer than the slowest combinational path between two registers (plus some setup time).
-That slowest path is the **critical path**, and it sets Fmax.
+Synchronous FPGA designs march to a single **clock** toggling `0 → 1 → 0 → 1`. Every circuit splits
+into two primitives:
+
+- **Combinational logic** — stateless gates (AND/OR, adders, muxes). Outputs follow inputs after a
+  short propagation delay.
+- **Flip-flops (FFs) and registers** — clocked state. One **flip-flop** holds **1 bit**; on every
+  **rising edge** (`0 → 1`) of the clock, it captures its input and holds it until the next edge.
+  A **register** is a multi-bit group of FFs sharing a clock (e.g., 16-bit register = 16 FFs).
+  Vivado reports FFs under "CLB Registers" (Lab 3's engine: 528).
+
+Every synchronous circuit alternates **registers → combinational logic → registers**:
 
 ```
    ┌────┐   comb logic (adders, muxes)   ┌────┐
@@ -74,103 +40,157 @@ That slowest path is the **critical path**, and it sets Fmax.
    └────┘                                └────┘
 ```
 
-**FF vs register.** A flip-flop (FF) stores 1 bit, captured at the clock edge. A register is a
-group of flip-flops sharing a clock and storing a multi-bit value: a 16-bit register is 16
-flip-flops. The two words are used almost interchangeably, and a 1-bit register is just one
-flip-flop. Vivado's utilization report counts flip-flops in its "CLB Registers" row (Lab 3's
-engine: 528).
+Every signal must leave a launch register, settle through combinational logic, and arrive at the
+next register before the next clock edge (minus **setup time**). The slowest register-to-register
+path is the **critical path**; its delay sets the maximum clock frequency (**Fmax**).
 
-### Pipelining: the most important trick
+### Pipelining
 
-Cut a long path with a register in the middle: each half is shorter, so the clock can go faster.
-You pay one cycle of **latency**, but **throughput** (results per cycle) stays at one. On a
-Lattice ECP5, one register stage took the GEMV engine from **58.9 MHz to 98.2 MHz**; Lab 6
-repeats the experiment in Vivado on UltraScale+.
+To raise Fmax, cut a long combinational path by inserting a register in the middle (**pipelining**):
 
 ```
  no pipeline:   [ multiply ─── add tree ]               1 result/cycle @ 59 MHz (ECP5)
  pipelined:     [ multiply ] → reg → [ add tree ]       1 result/cycle @ 98 MHz, +1 cycle latency
 ```
 
-LLM engines are built as long pipelines that stream data: latency of tens of cycles doesn't
-matter when you process millions of weights per token. Throughput is what counts.
+On a Lattice ECP5, one pipeline register lifted the GEMV engine from **58.9 MHz to 98.2 MHz**
+(Lab 6 repeats this on UltraScale+).
 
-### Latency vs throughput
+- **Latency**: cycles from input to output (Lab 3: 6 cycles).
+- **Throughput**: results per cycle in steady state (Lab 3: 1 output beat = 16 weights/cycle).
+- **Initiation interval (II)**: cycles between accepted inputs (`II = 1` = one new input every cycle).
 
-- **Latency**: cycles from an input going in to its result coming out (Lab 3: 6 cycles).
-- **Throughput**: results per cycle in steady state (Lab 3: 1 beat = 16 weights per cycle).
-- **Initiation interval (II)**: cycles between accepting new inputs (1 is ideal).
+LLM decode streams millions of weights per token, so tens of cycles of latency are negligible —
+**throughput dominates**.
 
-### Streams and valid/ready handshakes
+### Modules, streams, and valid/ready handshakes
 
-Modules talk through streams. A transfer happens on a clock edge where **both** `valid`
-(producer has data) and `ready` (consumer can take it) are 1. This is the core of AMBA
-AXI-Stream, which nearly every FPGA IP uses.
+Designs compose **modules** (named SystemVerilog hardware blocks with input/output ports and
+internal FFs/logic). Modules pass streaming data over a **valid/ready handshake** (the core of
+**AMBA AXI-Stream**):
 
-Module: 
-A module is SystemVerilog's unit of hardware: a named block with input and output ports and, inside, the logic (FFs and combinational logic) that connects them
+- Producer drives `data` and asserts `valid = 1` when data is present.
+- Consumer asserts `ready = 1` when it can accept data.
+- One transfer — a **beat** — occurs on any rising clock edge where **`valid && ready`**.
 
 ```
  clk     _/‾\_/‾\_/‾\_/‾\_/‾\_/‾\_
- valid   ___/‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾\_____
- ready   ‾‾‾‾‾‾‾\_______/‾‾‾‾‾‾‾‾‾
- data    ---< A >< B        >-----
+ valid   ___/‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾\_____     (producer)
+ ready   ‾‾‾‾‾‾‾\_______/‾‾‾‾‾‾‾‾‾     (consumer)
+ data    ---< A >< B        >-----     (producer)
                 ^       ^   ^
-                A moves B waits, B moves
+                A moves │   B moves
+                        B holds (consumer not ready)
 ```
-to read the diagram:
-signals. "valid/data" driven by producer; "ready" by consumer. 
-data bus. A: bus holds value A; B: bus holds value B. 
 
-Rules: a producer must not drop `valid` or change data until the beat is accepted, and must
-not wait for `ready` before raising `valid`. When the consumer is slow (`ready` low), pressure
-propagates backwards through the pipeline: **backpressure**. Lab 2 builds and tests this.
+Two protocol rules prevent deadlock:
+1. Once `valid` is high, the producer must hold `valid` and `data` stable until `valid && ready`.
+2. The producer must not wait for `ready` before asserting `valid`.
 
-## 5. Numbers in hardware: fixed point
+When a slow consumer deasserts `ready`, stalls propagate upstream (**backpressure**; Lab 2).
 
-No floating point by default. FP adders and multipliers built from fabric cost far more logic and
-latency than integer ones (Versal's DSP58s do have hardened FP32 support, older DSPs don't).
-LLM accelerators mostly use integers plus scale factors, i.e. quantization:
+## 3. Physical blocks on the chip
 
-- **Integers with explicit widths.** `int8 × int8` needs 16 bits; a sum of N of them needs
-  `16 + log2(N)` bits. You pick every width. Too narrow means silent wraparound.
-- **Qm.n fixed point**: an integer understood to be divided by 2ⁿ. Lab 4 uses Q3.4 in, Q7.8 out.
-- **Quantization (W4A8)**: weights as int4 with a float scale per group of 32, activations as
-  int8 with a scale per vector. The hardware does pure integer math; scales are applied once
-  per group (in hardware) and once per output (in software). `common/quant.py` is the exact spec.
+Physical building blocks on an AMD FPGA fall into two categories:
+1. **Programmable fabric** — millions of general-purpose logic cells and flip-flops.
+2. **Hard blocks** — fixed-function silicon columns (multipliers, SRAM, high-speed I/O) embedded
+   in the fabric for density and speed.
 
-## 6. How you know it works: verification
+This course's default target is the **AMD Alveo U55C** (`xcu55c-fsvh2892-2L-e`), which uses the
+exact same **Virtex UltraScale+ VU47P** silicon die as **AWS F2** (`xcvu47p-fsvh2892-2-e`, Lab 9).
+The table compares U55C / F2 against the newer **AMD Alveo V80** (Versal XCV80):
 
-Hardware bugs are expensive (a re-spin of a chip, or hours per FPGA rebuild), so the
-discipline is: **every module gets a testbench and a golden model before you trust it.**
+| Category | Block | What it is | Alveo U55C / F2 (default) | Alveo V80 |
+|---|---|---|---|---|
+| **Fabric** | **LUT** (look-up table, **LUT6**) | 64-bit SRAM storing a 6-input truth table (2⁶ rows → 1-bit output, or two 5-input LUTs sharing inputs); computes any 6-bit boolean function by lookup | 1.30 M | 2.6 M |
+| **Fabric** | **FF** (flip-flop) | 1 bit of clocked state | 2.61 M | ~5.1 M |
+| **Fabric** | **Carry chain** | Dedicated vertical wiring inside logic blocks for fast adders | (in logic blocks) | (in logic blocks) |
+| **Hard math** | **DSP slice** (DSP48E2 / DSP58) | Hardwired MAC: 27×18 mult + 48-bit acc (U55C DSP48E2); 27×24 mult + 58-bit acc (V80 DSP58) | 9,024 | 10,848 |
+| **Hard SRAM** | **Block RAM (BRAM)** | 36 Kb dual-port SRAM blocks, splittable into 2 × 18 Kb ([02-fpga-memory.md](02-fpga-memory.md)) | 70.9 Mb (2,016) | 132 Mb |
+| **Hard SRAM** | **UltraRAM (URAM)** | 288 Kb SRAM blocks — 8× denser, less flexible ([02-fpga-memory.md](02-fpga-memory.md)) | 270 Mb (960) | 541 Mb |
+| **External memory** | **HBM** (High Bandwidth Memory) | In-package DRAM stacks behind hardened controllers (plus an on-chip **NoC** on Versal) | 16 GB, ~460 GB/s | 32 GB, 820 GB/s |
+| **Hard I/O** | **Transceivers / hard IP** | Fixed PCIe and 100G/400G Ethernet MACs | PCIe Gen3×16 / Gen4×8, 2× QSFP28 | PCIe Gen5, 4× QSFP56 |
 
-- **Golden model**: a short, obviously correct software implementation (numpy here). The RTL must
-  match it **bit for bit**, not approximately. Approximate matches hide bugs.
-- **Testbench**: drives inputs, collects outputs, compares. Here it's a self-checking
-  SystemVerilog module fed by **golden vectors** that Python writes to files, so it runs in any
-  simulator (Vivado's xsim by default). For model-in-the-loop tests, the course also uses
-  [cocotb](https://www.cocotb.org), which runs Python testbenches against the RTL.
+For an LLM accelerator, three budgets dominate: **compute** (DSPs, or LUTs for very low-bit
+multipliers — measured in Lab 6), **on-chip SRAM** (BRAM + URAM for activations, KV tiles, and
+buffers), and **external memory bandwidth** (HBM/DDR for weights).
 
-  cocotb is a Python library that plugs into the simulator (Verilator here). The simulator still runs the SystemVerilog design, and cocotb hands control back and forth between it and your Python code
+On UltraScale+, each **DSP48E2** computes `P = A * B + C` with a 27×18 multiplier and a **48-bit
+accumulator** — which is why Lab 3's accumulator is 48 bits wide (that width is free in silicon).
 
-  "Model-in-the-loop" means the Python model and the simulated RTL run together, live: the model calls into the hardware simulation while it is executing, instead of having its inputs and outputs recorded to files beforehand.
+## 4. Numbers in hardware: integers and fixed point
 
+Floating point in fabric costs far more area and latency than integer math (Versal DSP58s add
+hardened FP32; UltraScale+ DSP48E2s are integer-only). LLM accelerators use integers plus scales
+(**quantization**):
 
-- **Randomization**: random data, random stalls (by producer, consumer..), random shapes. The bugs live in the corners
-  (backpressure in the same cycle a row ends, `-128 × -128`, …).
-- **Waveforms**: when a test fails, open the simulation in the Vivado GUI (`xsim <snapshot> -gui`)
-  and look at the signals cycle by cycle. This is the hardware equivalent of a debugger.
+- **Explicit widths.** You size every wire. `int8 × int8` requires 16 bits; summing $N$ products
+  requires `16 + log2(N)` bits. Too narrow causes silent wraparound — no exceptions, no NaNs.
+- **Fixed point (`Qm.n`).** An integer interpreted as `value / 2^n` (binary point $n$ bits from
+  the right). Plain integer adders work directly. Lab 4's SiLU table uses `Q3.4` in, `Q7.8` out.
+- **Group quantization (`W4A8`).** Weights are **int4** with one float scale per group of 32;
+  activations are **int8** with one scale per vector. Hardware runs pure integer math; scales
+  apply once per group (hardware) and once per output (software). Spec: [common/quant.py](../common/quant.py).
+
+## 5. The design flow
+
+Hardware is written as **RTL** (*Register-Transfer Level*) in SystemVerilog (`.sv`), describing
+registers and the combinational logic between them:
+
+```
+ RTL (.sv)  ──►  lint + simulate  ──►  synthesis  ──►  place & route  ──►  timing  ──►  bitstream  ──►  hardware
+            (Vivado xsim;          (Vivado:          (Vivado:            (every path    (AWS F2:
+             Verilator)             RTL → LUTs,       cell placement      within 1       DCP → AFI)
+             seconds                FFs, DSPs, RAMs)  + wiring)           period?)
+                                    minutes           minutes – hours
+```
+
+- **Lint & simulate (seconds).** `verilator -Wall` catches structural bugs statically; **xsim** or
+  **Verilator** runs **behavioral simulation** directly on RTL (plus AMD's `UNISIM` models for any
+  instantiated primitives/IP) to prove logical correctness. You spend most time here.
+- **Synthesis (minutes).** Maps RTL to chip primitives (LUT6s, FFs, DSPs, BRAMs) and reports
+  resource utilization.
+- **Place & route, P&R (minutes–hours).** Assigns every primitive a die site and routes wires.
+  Real wire delays — and real **Fmax** — are known only after P&R.
+- **Timing closure.** **Static Timing Analysis (STA)** checks that every register-to-register path
+  meets the clock period (positive **slack**). On a 70%-full V80, one P&R run takes hours and
+  closure can take weeks (Lab 6).
+- **Bitstream.** Final configuration image. On AWS F2 (Lab 9), AWS converts Vivado's design
+  checkpoint (**DCP**) into an **AFI** (*Amazon FPGA Image*) to load onto the card.
+
+Vivado can also simulate the post-synthesis or post-P&R primitive netlist (annotated with real cell
+and wire delays), but it is 10×–1000× slower than RTL simulation. Standard flow: behavioral RTL
+simulation proves logic, and STA proves timing exhaustively.
+
+## 6. Verification
+
+Hardware rebuilds take minutes to hours and silicon has no `printf`. Every module gets a
+self-checking testbench and a golden model before synthesis:
+
+- **Golden model**: reference software implementation (NumPy here). RTL must match **bit for bit**;
+  approximate matches hide real bugs.
+- **Testbench**: simulation-only driver/checker. Primary lab testbenches are self-checking
+  SystemVerilog fed by Python-generated **golden vectors** (runs in both `xsim` and `Verilator`).
+- **Model-in-the-loop ([cocotb](https://www.cocotb.org))**: Python library plugging into
+  Verilator so Python drives RTL pins and checks outputs live (in Lab 5, the Python LLM calls the
+  simulated engine directly).
+- **Randomization**: randomized data, shapes, and producer/consumer stalls expose corner bugs
+  (e.g., backpressure on the last cycle of a row, `-128 × -128`).
+- **Waveforms**: `xsim <snapshot> -gui` inspects every signal cycle-by-cycle — the hardware
+  debugger.
 
 ## 7. Where the LLM fits
 
-At batch 1, every decode step multiplies each weight matrix by one vector (GEMV), and each
-weight is used exactly once. So:
+At batch 1, each decode token multiplies every weight matrix by one activation vector (**GEMV**,
+*General Matrix-Vector multiply*), reading each weight once:
 
 ```
 tokens/s  ≤  memory bandwidth  /  bytes of weights (+ KV cache) per token
 ```
 
-The hardware's job is to **consume the weight stream at full memory bandwidth** with as little
-else in the way as possible. Lab 3's engine eats P int4 weights per cycle; at 300 MHz with
-P=16 that's 2.4 GB/s. A V80's HBM peak of 820 GB/s would need P ≈ 5,500 lanes. See
-[03-llm-on-fpga-math.md](03-llm-on-fpga-math.md).
+The FPGA's job is to stream weights at full memory bandwidth. Lab 3 consumes `P` int4 weights per
+cycle (`P = 16` at 300 MHz → `2.4 GB/s`); saturating a U55C / F2's 460 GiB/s (≈ 494 GB/s) HBM2
+peak takes `P ≈ 3,300` lanes (and a V80's 820 GB/s takes `P ≈ 5,500`).
+
+Full scaling math: [03-llm-on-fpga-math.md](03-llm-on-fpga-math.md). Next:
+[01-systemverilog-crash-course.md](01-systemverilog-crash-course.md).

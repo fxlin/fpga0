@@ -3,9 +3,8 @@
 #
 #   common/run_impl.sh <lab_dir> <top> "<GEN=VAL,...>" <files...>
 #
-#   PART    target device  (default xcku5p-ffvb676-2-e: Kintex UltraScale+ KU5P, free in Vivado
-#                           ML Standard / BASIC.  AWS F2: xcvu47p-fsvh2892-2-e, licensed on the
-#                           FPGA Developer AMI)
+#   PART    target device  (default xcu55c-fsvh2892-2L-e: Alveo U55C, free Vivado-for-Alveo license;
+#                           AWS F2 twin: xcvu47p-fsvh2892-2-e; free ML Standard fallback: xcku5p-ffvb676-2-e)
 #   PERIOD  clock period in ns (default 4.0 = 250 MHz, the F2 shell's main clock)
 #   TAG     output sub-directory name (default: <top>)
 #   SYNTH_OPTS  extra synth_design options, e.g. "-max_dsp 0"
@@ -14,7 +13,7 @@
 set -euo pipefail
 LAB=$(cd "$1" && pwd); TOP=$2; GENERICS=$3; shift 3
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-PART=${PART:-xcku5p-ffvb676-2-e}
+PART=${PART:-xcu55c-fsvh2892-2L-e}
 PERIOD=${PERIOD:-4.0}
 OUT="build/impl/${TAG:-$TOP}"
 cd "$LAB"

@@ -19,10 +19,11 @@ than the price tag does:
 |---|---|
 | 7-series (Artix-7, Zynq-7000, small Kintex-7) | yes |
 | Artix/Spartan UltraScale+ | yes |
-| Kintex UltraScale+ KU3P, **KU5P** | yes (the course's Lab 0–8 part) |
+| Kintex UltraScale+ KU3P, **KU5P** | yes (no-license fallback part) |
 | Kintex UltraScale+ KU9P–KU19P | **no** — paid tier |
 | Zynq UltraScale+ ZU1–ZU7, Kria K26 | yes |
-| Virtex UltraScale+ (incl. F2's VU47P) | **no** — paid tier; free on the AWS AMI |
+| **Alveo U55C** (`xcu55c`, course default) & other Alveos | yes — free Vitis/XRT flow + free annual Vivado-for-Alveo license |
+| Generic Virtex UltraScale+ (incl. F2's VU47P) | **no** — paid tier; free on the AWS AMI |
 
 Vivado **Lab Edition** (free) can *program and debug* any device, but not synthesize for it — it
 doesn't rescue a board whose part is behind the wall. If you installed only the KU5P device files
@@ -98,10 +99,10 @@ broker quote equals 48,163 / 1.98 ≈ **24,000 hours ≈ 2.8 years of 24/7 renta
 board, host, power, and the VU47P Vivado license the AMI includes. That is the whole rent-vs-buy
 argument for big FPGAs in one number.
 
-## The ownable twin: Alveo U55C
+## The course's default target: Alveo U55C (F2's ownable twin)
 
-The chip does exist in a card you can buy. The **Alveo U55C**'s XCU55C is the same die class as
-the VU47P — identical headline resources, same fsvh2892 package (AMD's
+This course's default target is the **Alveo U55C** (`xcu55c-fsvh2892-2L-e`), whose XCU55C is the
+same die class as AWS F2's VU47P — identical headline resources, same fsvh2892 package (AMD's
 [U55C product brief](https://www.amd.com/content/dam/amd/en/documents/products/accelerators/alveo/u55c/alveo-u55c-product-brief.pdf)
 and [product page](https://www.xilinx.com/products/boards-and-kits/alveo/u55c.html) vs the
 [F2 page](https://aws.amazon.com/ec2/instance-types/f2/), checked 2026-12-12):
@@ -145,7 +146,8 @@ per DSP (~7 TOPS on U250, half that on U50) goes compute-bound once a tile reuse
 across ≳ 32 tokens — every real prefill chunk does — so there the DSP column rules:
 **U250 ~2× the U50**, plus 64 GB means models that can't fit in 8 GB of HBM at all. A
 two-card box (U250 prefill + U50 decode) is disaggregated serving in miniature; for a
-single-card buy for *this course's* decode-centric engine, the U50's bandwidth wins.
+budget used card below the default U55C (16 GB HBM2, 3 SLRs), the U50 (8 GB HBM2, 2 SLRs)
+is the lower-cost decode alternative.
 
 **Versus a raw XCVU13P card** (e.g., the mining-era SQRL CVP-13): the XCU250 essentially *is*
 a VU13P — same die class, 4 SLRs, 1,728K LUTs, 12,288 DSPs, no HBM — and the mining cards
@@ -216,8 +218,9 @@ classifications rather than letting you infer them — ask
 | ~$130 | PYNQ-Z2 (university price) | cheapest real host+accelerator, Python driver |
 | ~$150 | NiteFury II | the genuine PCIe/XDMA flow on your own machine |
 | ~$275 | Kria KV260 | UltraScale+ fabric matching the labs + Linux host |
-| ~$650+ used | Alveo U50 | 460 GB/s HBM2 — the decode card; free Alveo licensing |
+| ~$650+ used | Alveo U50 | 8 GB / 460 GB/s HBM2 — budget decode alternative; free Alveo licensing |
 | ~$1,700+ used | Alveo U250 | 2× DSPs + 64 GB DDR4 — the prefill card; VU13P silicon with a legal free toolchain |
+| $4,295 launch (used varies) | **Alveo U55C** *(course default)* | 16 GB / 460 GB/s HBM2, 9,024 DSPs — F2's exact VU47P silicon; free Alveo licensing (needs server airflow) |
 | ~$9,500 + license | Alveo V80 | the actual state of the art: 32 GB HBM2e at 820 GB/s |
 | any | used non-Alveo datacenter cards | a license wall and regret |
 

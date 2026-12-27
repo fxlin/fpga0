@@ -1,134 +1,189 @@
 # 01 · SystemVerilog crash course
 
-Just enough of the language to read and write every file in this repo. Keep it open next to
-Lab 0. The rule underneath all of it: **you are describing a circuit, not writing a program.**
+Reference for the SystemVerilog subset used in this repo; keep it open alongside Lab 0.
+Rule underneath everything: **you are describing a circuit, not writing a program.**
 
-## A module is a component with pins
+## 1. Modules: components with pins
+
+A **`module`** is a hardware block with **ports** (pins) and optional **parameters** (compile-time
+constants, like C++ template arguments):
 
 ```systemverilog
-module mac_int8 #(                      // parameters: compile-time constants, like template args
+module mac_int8 #(                       // compile-time parameters
     parameter int W = 8
 ) (
-    input  logic               clk,     // ports: the pins
-    input  logic signed [W-1:0] a,      // [W-1:0] = a W-bit vector, bit W-1 is the MSB
+    input  logic               clk,      // 1-bit clock pin
+    input  logic signed [W-1:0] a,       // W-bit signed vector: bit W-1 is MSB, bit 0 is LSB
     output logic signed [31:0]  acc
 );
     ...
 endmodule
 ```
 
-Instantiate one inside another (that's how hierarchy is built, as in Lab 5):
+Instantiate one module inside another to build hierarchy (Lab 5):
 
 ```systemverilog
-gemv_w4a8 #(.P(16)) u_gemv (.clk(clk), .rst(rst), .w_data(beat[63:0]), ...);
-// .clk, is shorthand for .clk(clk) when names match
+gemv_w4a8 #(
+    .P (16)
+) u_gemv (
+    .clk    (clk),
+    .rst    (rst),
+    .w_data (beat[63:0]),
+    ...
+);
 ```
 
-## Types you'll actually use
+- `u_` is the standard prefix for sub-module instances.
+- `.clk,` is shorthand for `.clk(clk),` when wire and port names match.
 
-| Thing | Meaning |
+## 2. Data types and bit slicing
+
+| Syntax | Meaning |
 |---|---|
-| `logic` | a 4-state bit (0, 1, X unknown, Z floating). Use it for everything. |
-| `logic [7:0] x` | 8-bit **unsigned** vector |
-| `logic signed [7:0] x` | 8-bit two's-complement signed |
-| `logic [3:0][7:0] x` | **packed** 2-D: four 8-bit lanes laid out in one 32-bit vector; `x[2]` is a lane |
-| `logic [7:0] mem [256]` | **unpacked** array: 256 separate 8-bit words, i.e. a memory |
-| `int` | 32-bit signed, for parameters and loop counters |
-| `8'hFF`, `4'b1010`, `16'sd5` | sized literals: width ' base value (`s` = signed) |
-| `'0`, `'1` | all zeros / all ones, whatever the width |
+| `logic` | 4-state bit (`0`, `1`, `X` unknown, `Z` floating). Use for all wires and registers. |
+| `logic [7:0] x` | 8-bit **unsigned** vector (`0..255`). |
+| `logic signed [7:0] x` | 8-bit two's-complement **signed** vector (`-128..127`). |
+| `logic [3:0][7:0] x` | **Packed 2-D array**: four 8-bit lanes in one 32-bit bus; `x[2]` selects lane 2. |
+| `logic [7:0] mem [256]` | **Unpacked array**: 256 separate 8-bit words (a RAM or ROM). |
+| `int` | 32-bit signed integer for parameters and `for`-loop indices. |
+| `8'hFF`, `4'b1010`, `16'sd5` | Sized literals: `<width>'<base><value>` (`s` = signed). |
+| `'0`, `'1` | All zeros / all ones, matching the target width. |
 
-Packed arrays are how we pass "P lanes" through a single port: lane p of `w_data` is
-`w_data[4*p +: 4]` (4 bits starting at bit 4p; `+:` is "indexed part-select").
+**Packed vs. unpacked:** brackets **left** of the name are **packed** (one contiguous bit-vector
+— e.g., `x` above works as a 32-bit bus/value or lane-indexed via `x[2]`); brackets **right** of
+the name are **unpacked** (separate elements accessed one at a time via `mem[addr]`, which
+synthesizes to RAM/ROM rather than a giant bus).
+
+To slice variable-indexed lanes from a packed bus, use **indexed part-select (`+:`)** (`w_data[4*p+3 : 4*p]`
+is illegal when `p` is non-constant):
+
+```systemverilog
+w_data[4*p +: 4]    // 4 bits starting at bit 4*p (bits 4*p+3 down to 4*p)
+```
 
 ## Three ways to describe logic
 
+Synthesizable RTL maps directly to [combinational logic vs. flip-flops](00-fpga-concepts.md#registers-and-combinational-logic):
+
 ```systemverilog
-// 1. continuous assignment: a wire driven by combinational logic
+// 1. Continuous assignment: combinational wire
 assign sum = a + b;
 
-// 2. combinational block: same thing, with if/case/for. Use BLOCKING `=`
+// 2. Combinational block: if / case / for. Use BLOCKING `=`
 always_comb begin
-    y = 0;
-    if (sel) y = a; else y = b;          // a mux
+    y = '0;                              // default prevents latches
+    if (sel) y = a;
+    else     y = b;                      // 2:1 mux
 end
 
-// 3. sequential block: flip-flops. Use NON-BLOCKING `<=`
+// 3. Sequential block: flip-flops on rising clock edge. Use NON-BLOCKING `<=`
 always_ff @(posedge clk) begin
     if (rst) count <= '0;
-    else     count <= count + 1;
+    else     count <= count + 1;         // register (one FF per bit)
 end
 ```
 
-**The blocking/non-blocking rule.** In `always_ff` use `<=`: all right-hand sides are read
-*before* any register updates, so `a <= b; b <= a;` swaps them, just like real flip-flops. In
-`always_comb` use `=`: statements happen in order, like ordinary code. Mixing them up is the
-classic beginner bug; Verilator's `-Wall` warns about it.
+- **`always_ff @(posedge clk)`** describes flip-flops active on every rising clock edge for the
+  lifetime of the circuit (unlike `initial`, which runs once at time 0 in testbenches). Every
+  signal assigned with `<=` becomes a register; `_ff` lets tools verify that intent.
+- **`always_comb`** describes combinational gates whose outputs track inputs continuously.
+- **Blocking (`=`) vs. non-blocking (`<=`):** `=` updates immediately in statement order (right
+  for `always_comb`). `<=` samples all right-hand sides at the clock edge and updates all
+  left-hand sides simultaneously — matching real flip-flops:
+  ```systemverilog
+  a <= b;
+  b <= a;   // swaps a and b; with `=`, both would become b
+  ```
+  Never mix them (`=` in `always_comb`, `<=` in `always_ff`); `verilator -Wall` flags mistakes.
+- **No latches:** every output in `always_comb` must be assigned on every branch (set defaults at
+  the top). An unassigned branch implies holding old state, synthesizing an unwanted level-sensitive
+  **latch**.
 
-**No latches.** In `always_comb`, every output must be assigned on every path (give defaults
-at the top). Otherwise the tool infers a latch: memory you didn't ask for, and a timing mess.
+## 4. Loops are spatial, not temporal
 
-## Loops describe copies of hardware, not iterations in time
+Synthesizable `for` loops are unrolled at **elaboration** (compile-time expansion) into parallel
+hardware copies:
 
 ```systemverilog
 always_comb
     for (int p = 0; p < P; p++)
-        prod[p] = a[p] * b[p];           // P multipliers, all working in the same cycle
+        prod[p] = a[p] * b[p];           // P physical multipliers running in the same cycle
 ```
 
-The loop is unrolled when the design is elaborated. There is no "loop counter" in the hardware.
-To do something *over time*, you need a register (a counter) and a clock. `for (genvar ...)`
-at module level does the same for `assign`s and instances ("generate" loops).
+There is no loop counter in silicon; iteration *over time* requires a counter register in
+`always_ff`. To replicate `assign` statements or module instances at module scope, use a
+`generate` loop with `genvar`:
 
-## Arithmetic: where bugs live
+```systemverilog
+for (genvar p = 0; p < P; p++) begin : g_lane
+    mac_int8 u_mac (.clk(clk), .a(a[p]), .acc(acc[p]));
+end
+```
 
-1. **Widths.** In `assign y = a * b;`, the multiply is computed at the width of the *widest of
-   y, a, b* (the "context"). If `y` is 8 bits, the top half of the product is silently dropped.
-   Size your results: int8 × int8 → 16 bits; + N terms → + log2(N) bits.
-2. **Signedness.** An expression is signed only if *all* its operands are signed. One unsigned
-   operand and the whole thing is unsigned. `$signed(x)` reinterprets the bits. A part-select
-   like `x[7:0]` is always unsigned.
-3. **Extension.** Sign-extend with `{{8{x[7]}}, x}` (replicate the sign bit) or a size cast
-   `16'(x)` on a signed `x`. Zero-extending a negative number turns -1 into 255. Lab 1 has an
-   exercise where you do this on purpose.
-4. **Overflow wraps silently.** No exceptions, no NaNs: 8'd255 + 1 = 0. Your golden model and
-   tests are the only things that will notice.
+## 5. Arithmetic traps
 
-## Testbench constructs (simulation only)
+1. **Context-determined width (silent truncation).** `assign y = a * b;` evaluates at the width of
+   the widest of `y`, `a`, `b`. If `y` is 8 bits for an `int8 × int8` product, the top 8 bits are
+   dropped. Size results explicitly: `int8 × int8` → 16 bits; sum of $N$ terms → `16 + $clog2(N)`.
+2. **Signedness is all-or-nothing.** An expression is signed only if *every* operand is signed; one
+   unsigned operand turns the whole expression unsigned. Bit-slices (`x[7:0]`) are **always
+   unsigned** — wrap them in `$signed(...)`:
+   ```systemverilog
+   prod = act * w_data[3:0];             // BUG: slice is unsigned -> entire multiply is unsigned
+   prod = act * $signed(w_data[3:0]);    // FIX
+   ```
+3. **Sign extension vs. zero extension.** Zero-extending signed 8-bit `-1` (`8'hFF`) to 16 bits
+   gives `+255` (`16'h00FF`). Replicate the sign bit or cast a signed expression (Lab 1 exercise):
+   ```systemverilog
+   assign x_ext = {{8{x[7]}}, x};        // replicate MSB 8 times
+   assign x_ext = 16'(x);                // size cast on a signed signal
+   ```
+4. **Silent wraparound.** `8'd255 + 1 = 0`, signed `+127 + 1 = -128`. No exceptions or NaNs — only
+   golden-model tests catch overflow.
 
-The course's testbenches use a small, portable subset that runs in xsim, Verilator, Questa and VCS:
+## 6. Testbench constructs (simulation only)
+
+Testbenches run only in the simulator (portable across `xsim`, `Verilator`, `Questa`, `VCS`):
 
 | Construct | Use |
 |---|---|
-| `always #5 clk = ~clk;` | a 100 MHz clock |
-| `@(posedge clk)`, `@(negedge clk)`, `#1` | wait for an edge or a time |
-| `initial begin ... end` | a process that runs once from time 0 (several run in parallel) |
-| `fork ... join` | start blocks in parallel and wait for all of them |
-| `task automatic name(...)` | a reusable sequence, e.g. "do one AXI-Lite write" |
-| `$readmemh("file.hex", mem)` | load golden vectors (also synthesizable for ROM/RAM init) |
-| `$urandom_range(lo, hi)` | random stimulus and random stalls |
-| `int q[$]; q.push_back(x); q.pop_front()` | a queue of expected results |
-| `$display(...)`, `$fatal(1, ...)`, `$finish` | report, fail, end |
+| `always #5 clk = ~clk;` | 100 MHz clock (10 ns period) |
+| `@(posedge clk)`, `@(negedge clk)`, `#1` | Wait for clock edge or delay |
+| `initial begin ... end` | Process running once from time 0 (multiple run concurrently) |
+| `fork ... join` | Run blocks in parallel and wait for all to finish |
+| `task automatic name(...)` | Reusable multi-cycle helper (e.g., AXI-Lite write) |
+| `$readmemh("file.hex", mem)` | Load hex file into array (also synthesizable for ROM init) |
+| `$urandom_range(lo, hi)` | Random stimulus and `valid`/`ready` stalls |
+| `int q[$]; q.push_back(x); q.pop_front()` | Queue of expected outputs |
+| `$display(...)`, `$fatal(1, ...)`, `$finish` | Log, fail, exit |
 
-**The static-variable trap.** Variables declared inside an `initial` block (or a non-automatic
-task) are *static*: `int n = f();` inside a loop runs its initializer **once at time 0**, not on
-every iteration. Two of this course's testbenches hit it while being written (Labs 2 and 5): one
-silently accumulated expected values, one hung waiting for a job of zero rows. Declare first, assign
-in the loop, or use `automatic`. Verilator flags it as `IMPLICITSTATIC`; read your lint warnings.
+**Static-variable trap.** Variables initialized at declaration inside `initial` (or non-`automatic`
+tasks) are *static* — the initializer runs **once at time 0**, not per loop iteration (hit in
+Labs 2 and 5 while building the course):
 
-## Reading a lint warning
+```systemverilog
+for (int i = 0; i < 10; i++) begin
+    int expected = compute(i);   // BUG: runs only on i == 0 (Verilator: IMPLICITSTATIC)
+end
+// FIX: declare `int expected;` first, then `expected = compute(i);` (or use `automatic`).
+```
 
-Verilator with `-Wall` is strict and its warnings are free bug reports:
+## 7. Verilator lint warnings
 
-| Warning | Usually means |
+`verilator -Wall` runs static checks before simulation:
+
+| Warning | Meaning |
 |---|---|
-| `WIDTHTRUNC` / `WIDTHEXPAND` | widths don't match: check you aren't losing bits |
-| `UNOPTFLAT` | a signal appears to depend on itself (a real or apparent combinational loop) |
-| `LATCH` | an `always_comb` output isn't assigned on every path |
-| `BLKSEQ` | blocking `=` inside `always_ff` |
-| `UNUSEDSIGNAL` | dead logic, or a typo in a name |
-| `IMPLICITSTATIC` | a testbench variable with an initializer that only runs once (see above) |
+| `WIDTHTRUNC` / `WIDTHEXPAND` | Width mismatch — check for dropped MSBs |
+| `UNOPTFLAT` | Signal depends on itself (real or apparent combinational loop) |
+| `LATCH` | `always_comb` output unassigned on some branch |
+| `BLKSEQ` | Blocking `=` inside `always_ff` |
+| `UNUSEDSIGNAL` | Dead wire or typo |
+| `IMPLICITSTATIC` | Static initializer inside a testbench loop (see above) |
 
-## What's not here
+## 8. Omitted features
 
-Interfaces, structs, classes, assertions (SVA), UVM: all useful, none needed for this course.
-The labs deliberately use a conservative subset that Verilator, Icarus, and Yosys all accept.
+Interfaces, structs, classes, SVA assertions, and UVM are omitted to stay within the portable
+subset accepted by Vivado, Verilator, Icarus, and Yosys.
+
+Next (alongside Lab 4): [02-fpga-memory.md](02-fpga-memory.md).

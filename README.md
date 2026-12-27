@@ -29,9 +29,9 @@ for bit.
 
 | | Local x86 Linux machine | AWS |
 |---|---|---|
-| Tools | Vivado + Vitis **2025.2**, free edition | FPGA Developer AMI 1.19 (Vivado/Vitis 2025.2 preinstalled, licensed for F2's FPGA) |
+| Tools | Vivado + Vitis **2025.2** (+ free Vivado-for-Alveo license for U55C) | FPGA Developer AMI 1.19 (Vivado/Vitis 2025.2 preinstalled, licensed for F2's FPGA) |
 | Machine | ≥ 32 GB RAM (64 recommended), ~200 GB disk, Ubuntu/RHEL | `r6i.2xlarge` (8 vCPU, 64 GiB) at $0.504/h for Labs 0–9 builds |
-| Target part for Labs 0–8 | `xcku5p-ffvb676-2-e` (Kintex UltraScale+, free tier) | same, or `xcvu47p-fsvh2892-2-e` (F2's FPGA) |
+| Target part for Labs 0–8 | `xcu55c-fsvh2892-2L-e` (**Alveo U55C**, default; `xcku5p-ffvb676-2-e` fallback without Alveo license) | `xcvu47p-fsvh2892-2-e` (F2's FPGA, same VU47P die as U55C) |
 | Lab 9 hardware | needs AWS anyway | `f2.6xlarge` (1 FPGA) at $1.98/h, only while testing |
 | Cost | $0 for tools | **≈ $25–40 for the whole course** if you stop instances when idle |
 
@@ -50,8 +50,9 @@ Every lab has the same entry points:
 ```bash
 cd labs/lab3_gemv
 ./run_sim.sh                 # self-checking testbench in Vivado's simulator (xsim)
-./run_impl.sh                # Vivado out-of-context synthesis + place & route -> timing/resource reports
-PART=xcvu47p-fsvh2892-2-e ./run_impl.sh     # same, on F2's device (AWS AMI)
+./run_impl.sh                # Vivado OOC synth + P&R (default U55C: xcu55c-fsvh2892-2L-e)
+PART=xcvu47p-fsvh2892-2-e ./run_impl.sh     # same, on AWS F2's VU47P (AWS AMI)
+PART=xcku5p-ffvb676-2-e ./run_impl.sh       # smaller KU5P fallback (no Alveo license)
 ```
 
 HLS labs: `./run_hls.sh [csim|csynth|cosim|impl|package|all]`. Lab 9: see its README.
@@ -90,7 +91,7 @@ stage with AMD's tools, and most of them with open-source ones too:
 
 Where the open-source stack stops: Yosys can map the design onto UltraScale+ cells and count them,
 but no open-source place and route in this course targets an AMD part, so real timing for the
-KU5P or F2's VU47P needs Vivado. The open-source timing numbers are for a Lattice ECP5
+U55C / F2's VU47P (or KU5P) needs Vivado. The open-source timing numbers are for a Lattice ECP5
 ([extras/opensource_synth](extras/opensource_synth/README.md)).
 
 Open-source HLS compilers exist (Bambu, Google's XLS, EPFL's Dynamatic), but Labs 7–8 are written

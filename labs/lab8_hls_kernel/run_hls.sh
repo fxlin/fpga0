@@ -2,11 +2,11 @@
 # Vitis HLS flow for Lab 8 (Vitis 2025.2):  ./run_hls.sh [csim|csynth|cosim|impl|package|all]
 # Co-simulation replays only the first MAX_CALLS GEMV calls (default 9 = one decode step):
 # RTL simulation of AXI traffic is far slower than C simulation.
-# PART env var selects the device (default KU5P; AWS: PART=xcvu47p-fsvh2892-2-e).
+# PART env var selects the device (default U55C: xcu55c-fsvh2892-2L-e; AWS F2: PART=xcvu47p-fsvh2892-2-e; KU5P: PART=xcku5p-ffvb676-2-e).
 set -euo pipefail
 cd "$(dirname "$0")"
 LAB=$(pwd)
-PART=${PART:-xcku5p-ffvb676-2-e}
+PART=${PART:-xcu55c-fsvh2892-2L-e}
 STEP=${1:-all}
 ( cd ../lab5_tinyllm && python3 make_trace.py > /dev/null )
 mkdir -p build

@@ -93,8 +93,9 @@ fix it, and forcing `use_dsp = "yes"` was worse (22 DSPs, 94 MHz, 15 DSP adders 
 ## How to run
 
 ```bash
-./run_sweep.sh                                # KU5P, 2.5 ns (400 MHz): REG_PROD 0 vs 1, P=8/32/64
+./run_sweep.sh                                # default U55C, 2.5 ns (400 MHz): REG_PROD 0 vs 1, P=8/32/64
 PART=xcvu47p-fsvh2892-2-e ./run_sweep.sh      # on AWS FPGA Developer AMI: F2's VU47P
+PART=xcku5p-ffvb676-2-e ./run_sweep.sh        # smaller KU5P fallback (no Alveo license)
 PERIOD=4.0 ./run_sweep.sh                     # check closure at F2's 250 MHz shell clock
 SYNTH_OPTS="-max_dsp 0" ./run_sweep.sh        # force even the scale DSP into LUTs for comparison
 ```

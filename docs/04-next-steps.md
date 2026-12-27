@@ -1,42 +1,59 @@
 # 04 · Next steps
 
-## After the course: the highest-value exercises
+Follow-up exercises, production FPGA skills, hardware options, and references after Lab 9.
 
-1. Lab 6 ex. 1: pipeline the adder tree until the DSP is the limit (timing intuition)
-2. Lab 9 ex. 1: measure PCIe register latency on F2, then predict tokens/s before measuring them
-3. Lab 9 ex. 4: weights in HBM with an AXI4 master (the actual LLM-on-FPGA bottleneck)
-4. Lab 5 ex. 3–5 / Lab 8 ex. 2: keep activations and the whole decode step on chip
-5. Lab 5 ex. 6: batch 2 (why batching changes everything)
+## 1. Highest-value exercises in this repo
 
-## Things to learn next, in order
+1. **Lab 6, ex. 1 — Pipeline the adder tree until the DSP is the limit.** Fastest way to build
+   intuition for Vivado timing reports.
+2. **Lab 9, ex. 1 — Measure PCIe register latency on F2, then predict tokens/s before measuring.**
+   Quantifies the cost of host-to-FPGA round trips.
+3. **Lab 9, ex. 4 — Move weights to HBM via an AXI4 master.** The actual LLM-on-FPGA memory
+   architecture.
+4. **Lab 5, ex. 3–5 & Lab 8, ex. 2 — Keep activations and the full decode step on chip.** Only
+   token IDs cross PCIe.
+5. **Lab 5, ex. 6 — Batch size 2.** Shows how batching doubles MACs per fetched weight byte.
 
-1. **AXI4 in depth**: bursts, IDs, outstanding transactions, back-pressure on every channel.
-   Every HBM/DDR controller, DMA engine and HLS `m_axi` port speaks it. AMD's AXI reference
-   guide (UG1037) and the F2 shell interface specification are the two documents to read.
-2. **Vivado IP Integrator** and the AWS HLx flow, to assemble systems from IP blocks
-   (HBM controller, AXI interconnect, your HLS kernels) instead of writing every wire.
-3. **Debugging on hardware**: the Integrated Logic Analyzer (ILA) and AWS's Virtual JTAG, for when
-   the hardware does something simulation didn't.
-4. **Formal verification** (e.g. SymbiYosys, or the formal apps in commercial tools): prove a FIFO
-   can never overflow instead of hoping random tests hit the corner.
-5. **Timing closure at scale**: floorplanning (pblocks), super-logic-region (SLR) crossings on big
-   devices like the VU47P, and clock-domain crossings between the shell's clocks and yours.
+## 2. Production skills to learn next (in order)
 
-## Your own hardware
+1. **AXI4 in depth.** Full memory-mapped **AXI4** (used by HBM/DDR controllers, **DMA** engines,
+   and HLS `m_axi` ports) adds **bursts** (many beats per address), transaction **IDs** (out-of-order
+   completion), **outstanding transactions** (pipelined requests to hide ~100-cycle HBM latency),
+   and independent backpressure across five channels. Read AMD **UG1037** and the **AWS F2 shell
+   interface spec**.
+2. **System assembly (Vivado IP Integrator & AWS HLx).** Wire pre-built IP blocks (HBM controllers,
+   AXI interconnects, DMA engines, HLS kernels) via block design / Tcl instead of hand-connecting
+   top-level RTL.
+3. **On-silicon debug (ILA & Virtual JTAG).** An **ILA** (*Integrated Logic Analyzer*) embeds into
+   your bitstream and captures live internal waveforms into spare BRAM; **Virtual JTAG** pulls
+   those traces from AWS F2 when silicon disagrees with simulation.
+4. **Formal verification.** Tools like **SymbiYosys** (or commercial formal suites) use SAT/SMT
+   solvers to *prove* invariants over all possible input sequences (e.g., a FIFO can never overflow
+   or deadlock), rather than relying solely on random simulation.
+5. **Timing closure at scale.** Large FPGAs like **Alveo U55C / AWS F2 (VU47P)** span multiple
+   silicon dies (**SLRs**, *Super Logic Regions*) on an interposer, with slow inter-SLR crossings.
+   Key techniques: **floorplanning (`pblocks`)** to constrain placement, extra pipeline registers across
+   SLR boundaries, and **clock-domain crossings (CDC)** between the platform **shell**'s clocks
+   (PCIe/HBM) and your accelerator clock.
 
-Everything above runs in simulation or on rented AWS silicon. If you want a board you own —
-and to know which cheap ones the free Vivado license can actually build for — see
-[PLAYBOOK-buying-hardware.md](PLAYBOOK-buying-hardware.md).
+## 3. Your own hardware
 
-## Reading list
+For physical boards you can own — and which affordable ones work with AMD's free Vivado tier —
+see [PLAYBOOK-buying-hardware.md](PLAYBOOK-buying-hardware.md).
 
-- FlightLLM (FPGA '24): complete LLM-on-FPGA flow with an instruction-based overlay and compiler: [arXiv:2401.03868](https://arxiv.org/abs/2401.03868)
-- FlexLLM (2026): composable HLS library for LLM accelerators, U280 and V80: [arXiv:2601.15710](https://arxiv.org/abs/2601.15710)
-- Allo (PLDI '24): Python-embedded accelerator design language that emits Vitis HLS C++: [arXiv:2404.04815](https://arxiv.org/abs/2404.04815)
-- AWS F2 developer documentation and examples (`cl_mem_perf`, `cl_dram_hbm_dma`, `cl_sde`): [awsdocs-fpga-f2](https://awsdocs-fpga-f2.readthedocs-hosted.com/latest/)
-- AMD UG1399 (Vitis HLS user guide) and UG949 (UltraFast design methodology: timing closure)
+## 4. Reading list
 
-When you read FPGA-vs-GPU claims, check three things: which memory bandwidth number (peak or
-achieved), which batch size, and what precision the GPU baseline ran at. Also check whether the
-FPGA number was measured on a board or estimated (FlightLLM's Versal result was simulated;
-FlexLLM's V80 results were projected).
+- **FlightLLM** (FPGA '24) — compiler + instruction-based **overlay** (programmable soft engine on
+  FPGA fabric) for LLM inference: [arXiv:2401.03868](https://arxiv.org/abs/2401.03868)
+- **FlexLLM** (2026) — composable Vitis HLS library for LLM accelerators (U280, V80):
+  [arXiv:2601.15710](https://arxiv.org/abs/2601.15710)
+- **Allo** (PLDI '24) — Python-embedded accelerator DSL emitting Vitis HLS C++:
+  [arXiv:2404.04815](https://arxiv.org/abs/2404.04815)
+- **AWS F2 docs & examples** (`cl_mem_perf`, `cl_dram_hbm_dma`, `cl_sde`):
+  [awsdocs-fpga-f2](https://awsdocs-fpga-f2.readthedocs-hosted.com/latest/)
+- **AMD guides:** **UG1399** (Vitis HLS) and **UG949** (UltraFast Design Methodology: timing closure)
+
+**Evaluating FPGA-vs-GPU claims:** always check four things — (1) **peak vs. achieved** memory
+bandwidth, (2) **batch size**, (3) **GPU baseline precision**, and (4) **measured vs.
+simulated/projected** results (FlightLLM's Versal results were simulated; FlexLLM's V80 results
+were projected).

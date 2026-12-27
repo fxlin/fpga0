@@ -82,7 +82,7 @@ flip-flops in any simulator (`xsim`, Verilator, or cocotb).
 
 ```bash
 ./run_sim.sh                 # compile, elaborate, and simulate in Vivado xsim (Verilator if no xvlog)
-./run_impl.sh                # Vivado out-of-context synthesis + place & route (default KU5P, 4.0 ns)
+./run_impl.sh                # Vivado out-of-context synthesis + place & route (default U55C, 4.0 ns)
 SIM=verilator ./run_sim.sh   # force open-source Verilator + -Wall lint
 pytest labs/lab0_counter     # optional cocotb test (from repo root)
 ```

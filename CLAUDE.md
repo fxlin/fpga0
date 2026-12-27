@@ -14,10 +14,10 @@ engine in Vitis HLS (Labs 7–8) → AXI-Lite wrapper + host driver on AWS F2 (L
 | Environment | What works |
 |---|---|
 | macOS laptop | no Vivado/Vitis (AMD doesn't ship them for macOS). Verilator 5.054 (Homebrew) and a venv at `.venv/` (`source .venv/bin/activate`): `./run_sim.sh` (falls back to Verilator when `xvlog` is absent), `pytest` (cocotb), `run_csim_gcc.sh` (passes with Apple clang 16), `extras/opensource_synth` |
-| `minibox` (local x86 Linux, `ssh minibox`) | Labs 0–8 with Vivado/Vitis 2025.2 on the KU5P, plus Verilator 5.054; see "minibox" below |
-| AWS `fpga-dev` (r6i.2xlarge, FPGA Developer AMI ≥ 1.19.1) | everything except loading an AFI; see `docs/PLAYBOOK-aws-setup.md` |
+| `minibox` (local x86 Linux, `ssh minibox`) | Labs 0–8 with Vivado/Vitis 2025.2 (currently has KU5P device files installed; pass `PART=xcku5p-ffvb676-2-e`), plus Verilator 5.054; see "minibox" below |
+| AWS `fpga-dev` (r6i.2xlarge, FPGA Developer AMI ≥ 1.19.1) | everything except loading an AFI (`PART=xcvu47p-fsvh2892-2-e`); see `docs/PLAYBOOK-aws-setup.md` |
 | AWS `fpga-run` (f2.6xlarge) | Lab 9 step 6 only |
-| local x86 Linux/Windows with Vivado 2025.2 | Labs 0–8 on the default KU5P part (free license); `docs/PLAYBOOK-setup-amd-tools.md` |
+| local x86 Linux/Windows with Vivado 2025.2 | Labs 0–8 on the default **Alveo U55C** (`xcu55c-fsvh2892-2L-e`, free Vivado-for-Alveo license) or KU5P fallback (`PART=xcku5p-ffvb676-2-e`); `docs/PLAYBOOK-setup-amd-tools.md` |
 
 ## minibox (the local AMD-tools machine)
 
@@ -49,8 +49,8 @@ Ubuntu 22.04.5, 40 threads, 62 GB RAM. Set up 2026-11-21. Reach it with `ssh min
 
 ```bash
 labs/labN_*/run_sim.sh                # self-checking SV testbench; SIM=xsim (default; Verilator if no xvlog) | verilator
-labs/labN_*/run_impl.sh               # Vivado OOC synth+impl; env PART (default xcku5p-ffvb676-2-e;
-                                      #   F2: xcvu47p-fsvh2892-2-e), PERIOD ns (default 4.0)
+labs/labN_*/run_impl.sh               # Vivado OOC synth+impl; env PART (default U55C: xcu55c-fsvh2892-2L-e;
+                                      #   AWS F2: xcvu47p-fsvh2892-2-e; KU5P fallback: xcku5p-ffvb676-2-e), PERIOD ns (default 4.0)
 labs/lab3_gemv: REG_PROD=0|1 ./run_sim.sh
 labs/lab6_timing/run_sweep.sh         # PERIOD default 2.5; summarize.py turns RESULT lines into a table
 labs/lab7_hls_gemv/run_hls.sh [csim|csynth|cosim|impl|package|all]   # Vitis HLS (vitis-run / v++)

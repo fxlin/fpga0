@@ -77,7 +77,7 @@ and 6).
 
 ```bash
 ./run_sim.sh                 # 50 random dot products + worst-case corner run
-./run_impl.sh                # Vivado OOC synthesis + P&R (default KU5P, 4.0 ns)
+./run_impl.sh                # Vivado OOC synthesis + P&R (default U55C, 4.0 ns)
 pytest labs/lab1_mac         # optional cocotb test (from repo root)
 ```
 

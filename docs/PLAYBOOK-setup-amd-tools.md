@@ -5,8 +5,8 @@ Pick one path for Labs 0–8. Lab 9 needs AWS either way (it runs on an F2 FPGA)
 | | Path A: your own x86 Linux machine | Path B: AWS |
 |---|---|---|
 | Good if | you have a Linux workstation with RAM and disk to spare | you don't, or you'll do Lab 9 anyway |
-| Tools | Vivado + Vitis 2025.2, free edition, self-installed | preinstalled on the FPGA Developer AMI |
-| Device for Labs 0–8 | KU5P (`xcku5p-ffvb676-2-e`) | KU5P, or F2's VU47P (`xcvu47p-fsvh2892-2-e`) |
+| Tools | Vivado + Vitis 2025.2, self-installed (+ free Vivado-for-Alveo license for U55C) | preinstalled on the FPGA Developer AMI |
+| Device for Labs 0–8 | **Alveo U55C** (`xcu55c-fsvh2892-2L-e`, default); `KU5P` (`xcku5p-ffvb676-2-e`) fallback without Alveo license | **AWS F2 VU47P** (`xcvu47p-fsvh2892-2-e`, same die as U55C) |
 | Setup time | 2–4 h (mostly downloading ~100 GB) | ~1 h, plus waiting for quota approvals ([PLAYBOOK-aws-setup](PLAYBOOK-aws-setup.md)) |
 | Cost | $0 | ≈ $0.50/h while the instance runs, see [PLAYBOOK-aws-setup's cost section](PLAYBOOK-aws-setup.md#what-this-course-costs) |
 
@@ -21,15 +21,21 @@ AWS's current FPGA Developer AMI (v1.19, Ubuntu 24.04 or Rocky Linux 8.10) ships
 
 Licensing also changed after 2025.2:
 
-- **≤ 2025.2:** the free *ML Standard* edition needs no license and covers small and mid-size parts
-  such as Kintex UltraScale+ KU5P. Its simulator (xsim) has no size limits.
+- **Alveo U55C (`xcu55c-fsvh2892-2L-e`, course default):** the Vitis/XRT flow needs no license,
+  and raw Vivado RTL synthesis is covered by AMD's free annual
+  [Vivado-for-Alveo license](https://www.amd.com/en/products/accelerators/alveo/vivado-for-alveo.html).
+- **≤ 2025.2 (no Alveo license):** the free *ML Standard* edition needs no license and covers small
+  and mid-size parts such as Kintex UltraScale+ **KU5P** (`PART=xcku5p-ffvb676-2-e`). Its simulator
+  (xsim) has no size limits.
 - **2026.1 and later:** tiered subscriptions. The free **BASIC** tier covers 7-series, Spartan/Artix
   UltraScale+, Kintex UltraScale+ KU3P/KU5P, Zynq UltraScale+ ZU1–ZU7 and Kria, but with *limited*
-  simulation and debug features. Virtex UltraScale+ (F2's VU47P) needs the paid CORE tier or above
-  ($1,200/year node-locked). Vitis flows that call Vivado also need a valid tier license.
-- **On AWS:** the FPGA Developer AMI includes a full Vivado license for the VU47P, at no extra charge.
+  simulation and debug features. Generic Virtex UltraScale+ (F2's VU47P) needs the paid CORE tier or
+  above ($1,200/year node-locked). Vitis flows that call Vivado also need a valid tier license.
+- **On AWS:** the FPGA Developer AMI includes a full Vivado license for F2's VU47P
+  (`PART=xcvu47p-fsvh2892-2-e`), at no extra charge.
 
-So: do device-specific work for F2 on AWS. Locally, target the KU5P.
+So: locally, target the default **Alveo U55C** (with the free Alveo license) or override
+`PART=xcku5p-ffvb676-2-e` for no-license ML Standard; on AWS, pass `PART=xcvu47p-fsvh2892-2-e`.
 
 Vitis HLS needs a free license only for some IDE reporting features (Code Analyzer, Dataflow
 viewer). The command-line flow in Labs 7–8 doesn't use them.
@@ -46,7 +52,8 @@ disk for a full Vitis install. Installing only the device families you need cuts
 1. Create a free AMD account and download the **AMD Unified Installer 2025.2** (web installer,
    or the ~96 GB single-file download for offline installs) from AMD's FPGA tools download page.
 2. Run the installer and choose **Vitis** (it includes Vivado and Vitis HLS). Under devices,
-   select at least **Kintex UltraScale+**. Add Virtex UltraScale+ only if you have a license for it.
+   select **Alveo / Virtex UltraScale+ HBM** (for the default U55C) and optionally **Kintex
+   UltraScale+** (for the no-license KU5P fallback).
 3. On Ubuntu, run the `installLibs.sh` script from the install directory as root (it installs
    required system libraries).
 4. Apply AMD's patch for **AR000039913**, which fixes an xsim compilation bug in 2025.2 (the
@@ -91,8 +98,8 @@ sudo apt-get update && sudo apt-get install -y python3-numpy python3-venv unzip
 git clone -b f2 https://github.com/aws/aws-fpga.git ~/aws-fpga   # AWS HDK/SDK (Lab 9)
 source ~/aws-fpga/hdk_setup.sh                                    # sets up Vivado for the HDK
 # copy this course over (scp/rsync), then:
-cd ~/fpga-llm-101/labs/lab0_counter && ./run_sim.sh && ./run_impl.sh
-PART=xcvu47p-fsvh2892-2-e ./run_impl.sh                           # F2's actual FPGA
+cd ~/fpga-llm-101/labs/lab0_counter && ./run_sim.sh
+PART=xcvu47p-fsvh2892-2-e ./run_impl.sh                           # F2's actual FPGA (U55C twin)
 ```
 
 **Stop the instance whenever you stop working.** Stopped instances cost only their EBS storage.

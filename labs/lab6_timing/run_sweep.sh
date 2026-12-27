@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Lab 6: timing-closure experiments on the Lab 3 GEMV engine in Vivado.
 #
-#   ./run_sweep.sh               # REG_PROD 0 vs 1, then lanes P = 8/16/32/64  (~10-30 min total)
+#   ./run_sweep.sh               # default U55C: REG_PROD 0 vs 1, then lanes P = 8/16/32/64 (~10-30 min)
 #   PART=xcvu47p-fsvh2892-2-e ./run_sweep.sh    # on the AWS FPGA Developer AMI (F2's device)
+#   PART=xcku5p-ffvb676-2-e ./run_sweep.sh      # smaller Kintex UltraScale+ KU5P fallback
 #   PERIOD=2.5 ./run_sweep.sh    # target clock period in ns (default 2.5 = 400 MHz, deliberately tight)
 set -euo pipefail
 cd "$(dirname "$0")"

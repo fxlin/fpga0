@@ -29,7 +29,7 @@ See header of [`rtl/labs_workbench_axil.sv`](rtl/labs_workbench_axil.sv):
 # Local verification
 ./run_sim.sh                                       # Verilator (or SIM=xsim with Vivado)
 pytest test_workbench_driver.py                    # cocotb + Verilator host-driver check
-./run_impl.sh                                      # Vivado OOC synth + P&R (default KU5P)
+./run_impl.sh                                      # Vivado OOC synth + P&R (default U55C)
 
 # AWS F2 CL integration (inside $AWS_FPGA_REPO_DIR/hdk/cl/examples)
 ./create_new_cl.py --new_cl_name cl_labs_0_4
