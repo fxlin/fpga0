@@ -389,7 +389,7 @@ Launch as in step 9, with these differences:
 | Key pair, security group, IAM role | same as `fpga-dev` (the role lets you run `describe-fpga-images` here too) |
 
 Add a `Host fpga-run` entry to `~/.ssh/config`, copy the course over, then follow
-[Lab 9 step 6](../labs/lab9_aws_f2/README.md#step-6-run-on-f2). F2's 940 GiB local NVMe disk is
+[Lab 8 How to run](../labs/lab8_aws_f2/README.md#how-to-run). F2's 940 GiB local NVMe disk is
 instance storage, erased on stop. Keep nothing there.
 
 **Terminate it as soon as you're done** (Instance state → Terminate): $1.98/h. If you'll be

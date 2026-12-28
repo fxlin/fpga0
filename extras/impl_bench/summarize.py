@@ -1,4 +1,4 @@
-"""Turn run_sweep.sh's RESULT lines into a markdown table (see labs/lab6_timing/summarize.py)."""
+"""Turn run_sweep.sh's RESULT lines into a markdown table (see labs/lab5_timing/summarize.py)."""
 import re
 import sys
 

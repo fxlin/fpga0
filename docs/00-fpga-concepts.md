@@ -89,6 +89,8 @@ Two protocol rules prevent deadlock:
 
 When a slow consumer deasserts `ready`, stalls propagate upstream (**backpressure**; Lab 2).
 
+WNS: worst negative slack. >0 means closes timing, <0 means deficit
+
 ## 3. Physical blocks on the chip
 
 Physical building blocks on an AMD FPGA fall into two categories:

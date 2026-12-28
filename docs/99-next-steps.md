@@ -6,14 +6,14 @@ Architectural extensions, production FPGA skills, hardware options, and referenc
 
 1. **Pipeline the adder tree until the DSP is the limit (Lab 3 / Lab 6).** Register halfway through
    `gemv_w4a8`'s adder tree and sweep `PERIOD` in Vivado to build intuition for timing closure.
-2. **Weights in HBM over AXI4 (`extras/f2_hls_hbm_llm` & `extras/u50_vitis_llm`).** Move past Lab
-   9's AXI-Lite BRAM path (`7.67 ms/tok`) to bulk XDMA + HBM2 (`2.16 ms/tok` on F2, `1.69 ms/tok`
-   on U50).
+2. **Multi-channel HBM sharding (Labs 7–8 → 32 PCs).** Scale Lab 7's single-port HBM2 kernel
+   (`1.69 ms/tok` on U50, `2.16 ms/tok` on F2) to 512-bit AXI4 masters sharded across all 32 PCs
+   ([05-hbm.md](05-hbm.md)).
 3. **Always-on-chip decode (Lab 5 / Lab 8).** Keep activations, requantization, SiLU (Lab 4), and
    attention on chip, driven by a small on-chip command list so only one token ID crosses PCIe per
    decode step.
-4. **Prefill & batched decode via systolic arrays (Lab 10).** Scale
-   [`labs/lab10_systolic_gemm`](../labs/lab10_systolic_gemm/README.md) with `DSP48E2` packing
+4. **Prefill & batched decode via systolic arrays (Lab 9).** Scale
+   [`labs/lab9_systolic_gemm`](../labs/lab9_systolic_gemm/README.md) with `DSP48E2` packing
    ([FINDING-u55c-dsp-tutorial.md](FINDING-u55c-dsp-tutorial.md)) and double-buffered weight shadow registers so
    weight loading overlaps completely with compute.
 

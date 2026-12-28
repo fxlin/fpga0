@@ -33,9 +33,9 @@ transfers multiple consecutive beats back-to-back without resending the address)
 
 | Variant | Addressing | Channels | Beats per request | Typical uses |
 |---|---|---|---|---|
-| **AXI4-Stream** | None (point-to-point) | 1 (`TDATA`, `TVALID`, `TREADY`, opt. `TLAST` end-of-frame) | Unbounded stream | Compute pipelines (Labs 2–3 streams, Lab 7 `w_in`/`y_out`) |
-| **AXI4-Lite** | Memory-mapped (32/64-bit) | 5 (read + write) | Fixed at 1 | Control/status registers (Lab 8 HLS `s_axi_control`, Lab 9 `llm_accel_axil`) |
-| **AXI4** ("full") | Memory-mapped (byte-addressed) | 5 (read + write) | 1–256 (bursts) | DDR/HBM controllers, DMA engines, HLS bulk memory ports (`m_axi`) |
+| **AXI4-Stream** | None (point-to-point) | 1 (`TDATA`, `TVALID`, `TREADY`, opt. `TLAST` end-of-frame) | Unbounded stream | Compute pipelines (Labs 2–3 streams, Lab 6 `w_in`/`y_out`) |
+| **AXI4-Lite** | Memory-mapped (32/64-bit) | 5 (read + write) | Fixed at 1 | Control/status registers (Lab 7 `s_axi_control`, `extras/f2_axil_bram`) |
+| **AXI4** ("full") | Memory-mapped (byte-addressed) | 5 (read + write) | 1–256 (bursts) | DDR/HBM controllers, DMA engines, kernel bulk memory ports (`m_axi`) |
 
 Rule of thumb: use **AXI4-Stream** between compute stages (zero address overhead), **AXI4-Lite**
 for control/config registers, and full **AXI4** for bulk tensor transfers to off-chip memory.
@@ -136,21 +136,23 @@ fxl: (M), m_XXX means master; s_XXX means slave
 | **PCIe + XDMA Bridge** | FPGA chip (shell) | Vendor / AWS shell IP | **AXI4-Lite Master** (MMIO BAR0) + **AXI4 Master** (host DMA) |
 | **AXI Interconnect / NoC** | FPGA chip (shell) | Vivado `SmartConnect` / Versal NoC | Crossbar routing masters to address-mapped slaves |
 | **HBM / DDR4 Controllers** | FPGA chip (shell) | Hardened silicon (HBM) / vendor IP (DDR4) | **AXI4 Slaves** driving on-package HBM2/2e or PCB DDR4 DIMMs |
-| **Control Register File** | FPGA chip (kernel) | **You** (RTL in Lab 9, or HLS `s_axi_control` in Lab 8) | **AXI4-Lite Slave** (`args`, pointers, `start`/`done`) |
-| **Bulk Memory Port (`m_axi`)** | FPGA chip (kernel) | **HLS compiler** (Lab 8) or IP (`AXI DataMover`) | **AXI4 Burst Master** feeding your engine over AXI4-Stream |
+| **Control Register File** | FPGA chip (kernel) | **You** (RTL or HLS `s_axi_control` in Lab 7) | **AXI4-Lite Slave** (`args`, pointers, `start`/`done`) |
+| **Bulk Memory Port (`m_axi`)** | FPGA chip (kernel) | **HLS compiler** or aligned RTL master (Lab 7) / IP (`AXI DataMover`) | **AXI4 Burst Master** feeding your engine over AXI4-Stream |
 
 ### Two integration patterns in this course
-- **AXI4-Lite-only peripheral (Lab 9):** skips `m_axi` and HBM; host pushes weights/activations and
+- **AXI4-Lite-only peripheral (`extras/f2_axil_bram`):** skips `m_axi` and HBM; host pushes weights/activations and
   reads outputs through 32-bit MMIO registers. Simple hand-written RTL (~250 LOC), but every PCIe
   read pays a ~2 µs round trip (`7.67 ms/tok` on F2).
-- **AXI4-Lite control + AXI4 burst masters (Lab 8, `extras/f2_hls_hbm_llm`, `extras/u50_vitis_llm`):**
+- **AXI4-Lite control + AXI4 burst masters (Lab 7 on Alveo U50, Lab 8 on AWS F2):**
   host DMAs bulk buffers into HBM once, writes buffer pointers and dimensions over AXI4-Lite, and
   lets the kernel's `m_axi` masters burst directly from HBM (`1.7–2.2 ms/tok`).
 
-**Don't hand-write full AXI4 masters:** an AXI4-Lite slave is ~100–250 lines of RTL, whereas a
-compliant full AXI4 master (burst framing, 4 KB splitting, outstanding-request FIFOs, response
-draining) takes thousands of lines (Lab 8's HLS emits ~6,350 lines of Verilog just for two `m_axi`
-masters). Generate them via HLS `m_axi` pragmas or pair hand-written AXI4-Stream RTL (Lab 3) with
-verified DMA IP such as AMD `AXI DataMover`.
+**Why full general-purpose AXI4 masters are rarely hand-written:** an AXI4-Lite slave is ~100–250
+lines of RTL, whereas a general-purpose AXI4 master (unaligned offsets, arbitrary widths, narrow
+bursts, reordering) takes thousands of lines (Lab 7's HLS emits ~6,350 lines of Verilog just for
+two `m_axi` masters). Constraining the contract to aligned full-width `INCR` bursts shrinks a
+hand-written RTL kernel wrapper to ~350 lines (Lab 7's RTL track); otherwise generate `m_axi` via
+HLS pragmas or pair hand-written AXI4-Stream RTL (Lab 3) with verified DMA IP such as AMD
+`AXI DataMover`.
 
-Next: [99-next-steps.md](99-next-steps.md).
+Next: [05-hbm.md](05-hbm.md).

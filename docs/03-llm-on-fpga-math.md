@@ -87,7 +87,7 @@ The workload determines the microarchitecture:
 | Architecture | Where in this course | Compute per cycle | Edge I/O per cycle | Critical path as size grows | Best regime |
 |---|---|---:|---:|---|---|
 | **1D streaming GEMV + adder tree** | Labs 2–3, 6 | $P$ MACs | $P$ weights (streamed) | Grows: $\log_2 P$ tree + wide routing fan-out | Batch-1 decode (`B = 1`, bandwidth-bound) |
-| **2D weight-stationary systolic array** | [Lab 10](../labs/lab10_systolic_gemm/README.md) | $N^2$ MACs | $N$ acts + $N$ outputs | Constant: 1 local MAC + 1 registered neighbor hop | Prefill & batched decode (`B ≫ 1`, compute-bound) |
+| **2D weight-stationary systolic array** | [Lab 9](../labs/lab9_systolic_gemm/README.md) | $N^2$ MACs | $N$ acts + $N$ outputs | Constant: 1 local MAC + 1 registered neighbor hop | Prefill & batched decode (`B ≫ 1`, compute-bound) |
 
 In a 2D weight-stationary array, an $N \times N$ grid of processing elements holds stationary
 weights while activations march left-to-right and partial sums cascade top-to-bottom along
@@ -103,7 +103,7 @@ replaces each simplification:
 
 | Lab 5 simplification | Production FPGA accelerator |
 |---|---|
-| On-chip `wmem` array, 0-cycle read | External **HBM** over **AXI4 + NoC**: high latency, bursts, multi-channel, outstanding requests (Lab 8 & `extras/f2_hls_hbm_llm`) |
+| On-chip `wmem` array, 0-cycle read | External **HBM** over **AXI4 + NoC**: high latency, bursts, multi-channel, outstanding requests (Labs 7–8) |
 | `cocotb` writes activations and reads every GEMV result | Activations stay on chip; only token IDs cross **PCIe** |
 | Norms, RoPE, attention, softmax in NumPy | On-chip vector/special-function units (Lab 4 pattern) + HBM KV-cache attention unit |
 | One host command per GEMV | Custom **ISA** (*instruction set architecture*) on an on-chip sequencer; compiler emits layer programs |

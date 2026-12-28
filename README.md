@@ -11,15 +11,14 @@ Part A · RTL in Vivado
   Lab 2  dot product      P lanes, adder trees, pipelines, valid/ready streaming + backpressure
   Lab 3  W4A8 GEMV        the LLM decode workhorse: int4 weights, group scales, 48-bit accumulators
   Lab 4  SiLU LUT         nonlinear functions as ROMs, fixed point, block RAM
-  Lab 5  GEMV coprocessor DMA + command interface; replay all 603 GEMVs of a 67-token generation
-  Lab 6  timing closure   reading Vivado timing reports, pipelining for Fmax, resource scaling
-Part B · HLS in Vitis
-  Lab 7  GEMV in HLS      same engine in ~60 lines of C++: csim, csynth, co-sim, compare with RTL
-  Lab 8  HLS kernel       AXI4 master + AXI-Lite interfaces, DATAFLOW, the full LLM trace
-Part C · Real hardware on AWS F2
-  Lab 9  F2 deployment    AXI-Lite accelerator in an F2 custom logic, AFI, Python host driver
+  Lab 5  timing closure   reading Vivado timing reports, pipelining for Fmax, resource scaling
+Part B · HLS & Production AXI4 Kernel (Alveo U50)
+  Lab 6  GEMV in HLS      same engine in ~60 lines of C++: csim, csynth, co-sim, compare with RTL
+  Lab 7  AXI4 HBM kernel  production m_axi + s_axi_control kernel (HLS & RTL), replay 603-call LLM on Alveo U50
+Part C · Cloud FPGA on AWS F2
+  Lab 8  AWS F2 HBM2      port Lab 7's U50 kernel to F2 xdma_shell (16 GiB HBM2 + XDMA), AFI, Python host
 Part D · Scaling compute for prefill & batching
-  Lab 10 systolic GEMM    N×N weight-stationary systolic array, skew/deskew wavefronts, tiling
+  Lab 9  systolic GEMM    N×N weight-stationary systolic array, skew/deskew wavefronts, tiling
 ```
 
 The tiny LLM (115K parameters, trained on Shakespeare) generates
@@ -121,7 +120,8 @@ into 0 or 1.
 5. [docs/03-llm-on-fpga-math.md](docs/03-llm-on-fpga-math.md): scaling the labs to real models and devices
 6. [docs/04-axi.md](docs/04-axi.md): the AXI on-chip bus (AXI4, AXI4-Lite, AXI4-Stream), before Labs 8–9
 7. [docs/05-hbm.md](docs/05-hbm.md): accessing HBM from an FPGA (U55C / AWS F2 and Alveo V80)
-8. [docs/99-next-steps.md](docs/99-next-steps.md): where to go after the course
+8. [docs/06-fpga-timing.md](docs/06-fpga-timing.md): static timing analysis, Fmax ceilings, OOC vs. silicon, and clock domains
+9. [docs/99-next-steps.md](docs/99-next-steps.md): where to go after the course
 
 Playbooks & findings:
 - Playbooks: [setup AMD tools](docs/PLAYBOOK-setup-amd-tools.md) · [AWS setup](docs/PLAYBOOK-aws-setup.md) · [buying hardware](docs/PLAYBOOK-buying-hardware.md)
@@ -134,12 +134,11 @@ Playbooks & findings:
 | [2](labs/lab2_dot/README.md) | lanes, adder trees, pipelining, valid/ready | random-stall testbenches | 2 h |
 | [3](labs/lab3_gemv/README.md) | streaming datapath, multi-stage pipeline | golden-vector testbenches | 2 h |
 | [4](labs/lab4_silu/README.md) | ROM/BRAM, fixed point | `$readmemh` in synthesis, RAM inference | 1 h |
-| [5](labs/lab5_gemv_coprocessor/README.md) | GEMV coprocessor: DMA, commands, perf counters | trace-driven verification | 2 h |
-| [6](labs/lab6_timing/README.md) | critical paths, Fmax, scaling | timing reports, WNS, sweeps | 2 h |
-| [7](labs/lab7_hls_gemv/README.md) | same engine, higher level | Vitis HLS: csim, csynth, II, co-sim | 2 h |
-| [8](labs/lab8_hls_kernel/README.md) | memory-mapped accelerators | m_axi, s_axilite, DATAFLOW, IP export | 2 h |
-| [9](labs/lab9_aws_f2/README.md) | host ↔ FPGA, PCIe, the coprocessor boundary | AWS HDK, CL integration, AFI, runtime | 4 h + build waits |
-| [10](labs/lab10_systolic_gemm/README.md) | 2D systolic array, wavefront skew/deskew, GEMM tiling | nearest-neighbor PEs, Fmax scaling vs. trees | 2 h |
+| [5](labs/lab5_timing/README.md) | critical paths, Fmax, scaling | timing reports, WNS, sweeps | 2 h |
+| [6](labs/lab6_hls_gemv/README.md) | same engine, higher level | Vitis HLS: csim, csynth, II, co-sim | 2 h |
+| [7](labs/lab7_axi_kernel/README.md) | production AXI4 HBM kernel (HLS & RTL) | m_axi, s_axi_control, DATAFLOW, Vitis/XRT on Alveo U50 | 3 h |
+| [8](labs/lab8_aws_f2/README.md) | U50 → AWS F2 HBM2 + XDMA, width bridge | AWS HDK `cl_dram_hbm_dma`, `xdma_shell`, AFI, runtime | 4 h + build waits |
+| [9](labs/lab9_systolic_gemm/README.md) | 2D systolic array, wavefront skew/deskew, GEMM tiling | nearest-neighbor PEs, Fmax scaling vs. trees | 2 h |
 
 ## Layout
 
@@ -149,11 +148,13 @@ common/run_tb.sh         build + run a testbench (SIM=xsim default, or verilator
 common/run_impl.sh       Vivado OOC synth + P&R (common/vivado/impl_ooc.tcl)
 common/hls_tb/           C++ helpers for HLS testbenches
 common/hls_csim_shim/    AMD's open-source ap_int headers + hls::stream stand-in, for g++ csim only
+common/tinyllm/          tiny LLM (numpy), W4A8 "compiler", 603-call trace generator, JAX training script
 docs/aws/                IAM policy for the instances' role (used in PLAYBOOK-aws-setup.md)
 CLAUDE.md                context for Claude Code: commands, numerics contract, verification status
 labs/labN_*/rtl, tb/     hardware and its SystemVerilog testbench
-labs/lab5_gemv_coprocessor/  GEMV coprocessor + tiny LLM (numpy), "compiler", trace generator, JAX training script
-labs/lab9_aws_f2/        AXI-Lite accelerator, F2 CL integration, Python host driver
+labs/lab7_axi_kernel/    production AXI4 HBM kernel (HLS + RTL tracks) + Alveo U50 XRT deployment
+labs/lab8_aws_f2/        AWS F2 HBM2 + XDMA CL integration (`cl_dram_hbm_dma`), 128→512b bridge, host driver
+extras/f2_axil_bram/     optional BAR0 AXI-Lite BRAM baseline (`7.67 ms/tok` vs. Lab 8's `2.156 ms/tok`)
 extras/opensource_synth/ the Yosys + nextpnr synthesis lab from the first version of this course
 ```
 

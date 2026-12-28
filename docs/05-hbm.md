@@ -1,8 +1,7 @@
 # 05 · Accessing HBM from an FPGA (Alveo U55C / AWS F2 and Alveo V80)
 
-Read alongside **Lab 8** (memory-mapped HLS kernel) and before building multi-channel HBM
-accelerators (`extras/f2_hls_hbm_llm`, `extras/u50_vitis_llm`). Builds on
-[02-fpga-memory.md](02-fpga-memory.md) and [04-axi.md](04-axi.md).
+Read alongside **Lab 7** (production AXI4 HBM kernel on Alveo U50) and **Lab 8** (AWS F2 HBM2 +
+XDMA). Builds on [02-fpga-memory.md](02-fpga-memory.md) and [04-axi.md](04-axi.md).
 
 **HBM** (*High Bandwidth Memory*) stacks multiple DRAM dies vertically next to the FPGA die on a
 shared silicon **interposer** (a passive silicon bridge carrying thousands of short, low-power
@@ -134,8 +133,8 @@ Effective bandwidth on one channel is bounded by the slower side:
 - **Watch narrow-burst restrictions:** some platform interconnects disable AXI narrow bursts
   (`SUPPORTS_NARROW_BURST=0`) to save LUTs. On AWS F2, `cl_axi_sc_2x2` requires strictly full-width
   64-byte-aligned transactions (`ARSIZE=6`, `AWSIZE=6`, `AxADDR[5:0]==0`) — which is why
-  [`extras/f2_hls_hbm_llm/rtl/llm_hls_f2_wrapper.sv`](../extras/f2_hls_hbm_llm/rtl/llm_hls_f2_wrapper.sv)
-  inserts an explicit 128→512-bit packing/unpacking bridge in front of Lab 8's 128-bit kernel.
+  [`labs/lab8_aws_f2/rtl/llm_hls_f2_wrapper.sv`](../labs/lab8_aws_f2/rtl/llm_hls_f2_wrapper.sv)
+  inserts an explicit 128→512-bit packing/unpacking bridge in front of Lab 7's 128-bit kernel.
 
 ## 4. Four rules to approach peak HBM bandwidth
 
@@ -214,10 +213,9 @@ How this architecture maps onto the labs and deployment targets in this reposito
 
 | Location | HBM role | What it demonstrates |
 |---|---|---|
-| [Lab 5](../labs/lab5_gemv_coprocessor/README.md) (`gemv_coprocessor.sv`) | Idealized `$readmemh` on-chip `wmem` | Sequential weight layout (`compile_model.py`) and DMA streaming without bus latency |
-| [Lab 8](../labs/lab8_hls_kernel/README.md) (`llm_gemv_kernel`) | Single 128-bit `m_axi` port (`gmem0`) | 64-beat `INCR` bursts, 16 outstanding reads, `DATAFLOW` FIFOs hiding DRAM latency |
-| [`extras/u50_vitis_llm`](../extras/u50_vitis_llm/README.md) | Real Alveo U50 HBM2 (1 PC via Vitis) | `--connectivity.sp` auto-wires SmartConnect + width conv + CDC + XRT (`1.689 ms/tok`) |
-| [`extras/f2_hls_hbm_llm`](../extras/f2_hls_hbm_llm/README.md) | Real AWS F2 16 GiB HBM2 + XDMA | Explicit 128→512b full-width bridge into `cl_axi_sc_2x2` SmartConnect (`2.156 ms/tok`) |
+| [Lab 7](../labs/lab7_axi_kernel/README.md) (`llm_gemv_kernel`, HLS & RTL) | Single 128-bit `m_axi` port (`gmem0`) | 16–64-beat `INCR` bursts, outstanding reads, FIFOs hiding DRAM latency |
+| [Lab 7 `u50/`](../labs/lab7_axi_kernel/u50/README.md) | Real Alveo U50 HBM2 (1 PC via Vitis) | `v++ -l` auto-wires SmartConnect + width conv + CDC + XRT (`1.689 ms/tok`) |
+| [Lab 8](../labs/lab8_aws_f2/README.md) (`cl_llm_hbm`) | Real AWS F2 16 GiB HBM2 + XDMA | Explicit 128→512b full-width bridge into `cl_axi_sc_2x2` SmartConnect (`2.156 ms/tok`) |
 | **Full-chip scaling target** ([03-llm-on-fpga-math.md](03-llm-on-fpga-math.md)) | All 32 PCs, 512-bit AXI4 masters | 32× parallel GEMV engines saturating U55C (~460 GB/s) or V80 (~820 GB/s) |
 
 Next: [99-next-steps.md](99-next-steps.md).

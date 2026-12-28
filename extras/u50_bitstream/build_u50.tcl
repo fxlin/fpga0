@@ -17,7 +17,7 @@ if {[llength [get_board_parts -quiet *au50*]]} {
 
 add_files [list \
     $root/labs/lab3_gemv/rtl/gemv_w4a8.sv \
-    $root/labs/lab9_aws_f2/rtl/llm_accel_axil.sv ]
+    $root/extras/f2_axil_bram/rtl/llm_accel_axil.sv ]
 
 # Block design: XDMA in AXI-Lite-master mode (register access only, no DMA channels used)
 create_bd_design top

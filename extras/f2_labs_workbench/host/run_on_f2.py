@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(ROOT / "labs" / "lab9_aws_f2" / "host"))
+sys.path.insert(0, str(ROOT / "labs" / "lab8_aws_f2" / "host"))
 
 from f2_bar import F2Bar  # noqa: E402
 from workbench_driver import LabsWorkbench  # noqa: E402

@@ -53,11 +53,13 @@ labs/labN_*/run_sim.sh                # self-checking SV testbench; SIM=xsim (de
 labs/labN_*/run_impl.sh               # Vivado OOC synth+impl; env PART (default U55C: xcu55c-fsvh2892-2L-e;
                                       #   AWS F2: xcvu47p-fsvh2892-2-e; KU5P fallback: xcku5p-ffvb676-2-e), PERIOD ns (default 4.0)
 labs/lab3_gemv: REG_PROD=0|1 ./run_sim.sh
-labs/lab6_timing/run_sweep.sh         # PERIOD default 2.5; summarize.py turns RESULT lines into a table
-labs/lab7_hls_gemv/run_hls.sh [csim|csynth|cosim|impl|package|all]   # Vitis HLS (vitis-run / v++)
-labs/lab7_hls_gemv/run_csim_gcc.sh    # same C++ with g++ + AMD's open ap_int headers, no Vitis
-labs/lab8_hls_kernel/run_hls.sh ...   # MAX_CALLS (default 9) limits co-sim
-labs/lab9_aws_f2/run_sim.sh           # N_RUN calls through the AXI-Lite core (default 27)
+labs/lab5_timing/run_sweep.sh         # PERIOD default 2.5; summarize.py turns RESULT lines into a table
+labs/lab6_hls_gemv/run_hls.sh [csim|csynth|cosim|impl|package|all]   # Vitis HLS (vitis-run / v++)
+labs/lab6_hls_gemv/run_csim_gcc.sh    # same C++ with g++ + AMD's open ap_int headers, no Vitis
+labs/lab7_axi_kernel/run_rtl_sim.sh   # 603-call AXI4 simulation of hand-written RTL kernel (Verilator/xsim)
+labs/lab7_axi_kernel/run_hls.sh ...   # HLS kernel; MAX_CALLS (default 9) limits co-sim
+labs/lab8_aws_f2/run_sim.sh           # 128->512b bridge + Lab 7 kernel against 512b AXI4 HBM model
+extras/f2_axil_bram/run_sim.sh        # optional BAR0 AXI-Lite BRAM baseline (N_RUN default 27)
 pytest                                # optional cocotb tests (test_*_runner in labs/)
 ```
 
@@ -111,7 +113,7 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
     `+0.006 ns`, AFI 19m28s, load 28.193 s). **603/603 GEMV calls, 0 mismatches**, `dbg=0x00000000`,
     weights `0.08 ms` warm / `0.18 ms` cold, engine 82,461 cyc (`329.8 µs/tok`), kernel wait
     `0.480 ms/tok` pure (`53.3 µs/call`), wall `2.156 ms/tok` pure / `2.434 ms/tok` verified.
-  - **Real Alveo U50 (`akita-fpga-va`, Vitis 2022.1, 200 MHz) — `extras/u50_vitis_llm/`:**
+  - **Real Alveo U50 (`akita-fpga-va`, Vitis 2022.1, 200 MHz) — `labs/lab7_axi_kernel/u50/`:**
     exact same 33 Lab 8 HLS Verilog files (build 46m21s, WNS `+0.055 ns`). **603/603 GEMV calls,
     0 mismatches**, kernel wait `0.618 ms/tok` pure (`68.7 µs/call`), wall `1.689 ms/tok` pure /
     `2.066 ms/tok` verified.
@@ -130,10 +132,10 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
 - `common/vivado/impl_ooc.tcl` prints one `RESULT key=value ...` line (`Fmax=`, not `Fmax~`).
   Its resource counts are read from `report_utilization` so they match `util.rpt` (counting cells
   reported 9 "DSPs" per DSP48E2); `WNS=n/a` means no register-to-register path (Lab 4);
-  `lab6_timing/summarize.py` parses it.
+  `lab5_timing/summarize.py` parses it.
 - Vitis HLS `.cfg` files: comments on their own lines, never trailing.
 - RTL must also pass Verilator lint (`-Wall`) and stay Yosys-compatible (no `parameter string`).
-- Docs are split into curriculum tutorials (`docs/00–04`), playbooks (`docs/PLAYBOOK-*`), and findings (`docs/FINDING-*`); cross-links use GitHub heading anchors. Keep them valid.
+- Docs are split into curriculum tutorials (`docs/00–05`, `docs/99-next-steps.md`), playbooks (`docs/PLAYBOOK-*`), and findings (`docs/FINDING-*`); cross-links use GitHub heading anchors. Keep them valid.
 - Lab READMEs (`labs/labN_*/README.md`): short tutorial first (overall design, new ideas/concepts with natural topic headings, code map — no run commands mixed in), then `---`, then `## How to run`, then `## Results`. No `## Exercises` section.
 - Prose: concise, technically precise, concrete numbers. Recompute any arithmetic (costs,
   throughput, bit widths) before writing it. AWS/AMD facts (prices, quotas, versions, licenses)
