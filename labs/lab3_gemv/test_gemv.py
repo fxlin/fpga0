@@ -43,7 +43,7 @@ async def load_job(dut, xq, K, G):
     dut.cfg_gb.value = G // P
     await RisingEdge(dut.clk)
     dut.clear.value = 0
-    for addr, word in enumerate(act_words(xq, P)):
+    for addr, word in enumerate(act_words(xq, P)):    # fxl: load x to the engine's act buffer
         dut.act_we.value = 1
         dut.act_addr.value = addr
         dut.act_wdata.value = word

@@ -62,7 +62,8 @@ module dot_stream #(
         end else if (advance) begin
             s1_valid <= in_valid;               // a bubble (in_valid=0) flows down the pipe too
             s1_last  <= in_last;
-            for (int p = 0; p < P; p++) begin       // fxl: multiply each lane, using nonblocking <=
+            for (int p = 0; p < P; p++) begin       // fxl: multiply each lane; <=: nonblocking means happen in parallel
+                // fxl: will be unrolled into parallel multipliers by the synthesizer
                 // fxl: below, the logic and its output register in one statement 
                 //  righthand-side is a combinational signed 8×8→16 multiplier.
                 s1_prod[p] <= PW'($signed(in_a[8*p +: 8]) * $signed(in_b[8*p +: 8]));  
@@ -77,6 +78,7 @@ module dot_stream #(
     logic signed [TW-1:0] t [P];               // scratch, written and read in this block only
     logic signed [TW-1:0] tree_sum;
     // fxl: always_comb - a fixed web of wires and adders. loop unrolled into physical adders
+    //     b/c it's comb no ff, so the whole tree finishes within the same clock cycle.
     always_comb begin
         for (int p = 0; p < P; p++) t[p] = TW'($signed(s1_prod[p]));        // widen bits: sign-extend PW -> TW
         for (int l = 0; l < LOGP; l++)  // fxl: 3 levels of pairwise adds...

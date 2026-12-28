@@ -18,6 +18,8 @@ Part B · HLS in Vitis
   Lab 8  HLS kernel       AXI4 master + AXI-Lite interfaces, DATAFLOW, the full LLM trace
 Part C · Real hardware on AWS F2
   Lab 9  F2 deployment    AXI-Lite accelerator in an F2 custom logic, AFI, Python host driver
+Part D · Scaling compute for prefill & batching
+  Lab 10 systolic GEMM    N×N weight-stationary systolic array, skew/deskew wavefronts, tiling
 ```
 
 The tiny LLM (115K parameters, trained on Shakespeare) generates
@@ -66,10 +68,10 @@ with plain g++), and the original cocotb testbenches (`pytest`). See
 generates no RTL: the simulator (Verilator here) runs the SystemVerilog design and loads cocotb as
 a plug-in, and your Python coroutines read and write the design's ports (`dut.in_valid.value = 1`)
 and wait on clock edges (`await RisingEdge(dut.clk)`). The expected results come straight from
-numpy. Seven labs (0–5 and 9) have a `test_*.py`: in Labs 0–4 it mirrors the lab's SystemVerilog
-testbench, in Lab 5 the Python model calls the simulated engine live, and in Lab 9 the host
-driver talks to the RTL. Run one with `pytest labs/lab2_dot`, or all with `pytest`. They are optional and cannot run under
-xsim, so the SystemVerilog testbenches remain the reference.
+numpy. Eight labs (0–5, 9, and 10) have a `test_*.py`: in Labs 0–4 and 10 it mirrors the lab's
+SystemVerilog testbench, in Lab 5 the Python model calls the simulated engine live, and in Lab 9
+the host driver talks to the RTL. Run one with `pytest labs/lab2_dot`, or all with `pytest`. They
+are optional and cannot run under xsim, so the SystemVerilog testbenches remain the reference.
 
 ### The two toolchains, stage by stage
 
@@ -121,7 +123,7 @@ into 0 or 1.
 
 Playbooks & findings:
 - Playbooks: [setup AMD tools](docs/PLAYBOOK-setup-amd-tools.md) · [AWS setup](docs/PLAYBOOK-aws-setup.md) · [buying hardware](docs/PLAYBOOK-buying-hardware.md)
-- Findings: [F2 vs U50 comparison](docs/FINDING-f2-vs-u50-comparison.md) · [FPGA accelerator design space](docs/FINDING-fpga-accelerator-design-space.md)
+- Findings: [F2 vs U50 comparison](docs/FINDING-f2-vs-u50-comparison.md) · [FPGA accelerator design space](docs/FINDING-fpga-accelerator-design-space.md) · [multi-FPGA interconnect](docs/FINDING-fpga-interconnect.md)
 
 | Lab | Hardware concepts | AMD tool skills | Time |
 |---|---|---|---|
@@ -135,6 +137,7 @@ Playbooks & findings:
 | [7](labs/lab7_hls_gemv/README.md) | same engine, higher level | Vitis HLS: csim, csynth, II, co-sim | 2 h |
 | [8](labs/lab8_hls_kernel/README.md) | memory-mapped accelerators | m_axi, s_axilite, DATAFLOW, IP export | 2 h |
 | [9](labs/lab9_aws_f2/README.md) | host ↔ FPGA, PCIe, the coprocessor boundary | AWS HDK, CL integration, AFI, runtime | 4 h + build waits |
+| [10](labs/lab10_systolic_gemm/README.md) | 2D systolic array, wavefront skew/deskew, GEMM tiling | nearest-neighbor PEs, Fmax scaling vs. trees | 2 h |
 
 ## Layout
 

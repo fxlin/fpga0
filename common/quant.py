@@ -4,15 +4,15 @@ Numerics contract between software and hardware (this is the whole "spec"):
 
   Weights  W (N x K, float)  ->  q[n, k]  int4 in [-8, 7]
                                  m[n, g]  uint16 group scale mantissa, one per G weights
-                                 S        float, one per tensor
+                                 S        float, one per tensor    (Split each group scale into an integer part and a shared float part)
            W[n, k] ~= q[n, k] * m[n, k // G] * S * 2**-SCALE_SHIFT
 
   Activations x (K, float)   ->  xq[k] int8 in [-127, 127],  sx float
            x[k] ~= xq[k] * sx
 
   Hardware computes, exactly, in integers:
-           psum[n, g] = sum_{k in group g} q[n, k] * xq[k]          (int, |.| <= G * 1024)
-           y_int[n]   = sum_g psum[n, g] * m[n, g]                  (int48 accumulator)
+           psum[n, g] = sum_{k in group g} q[n, k] * xq[k]          (int, |.| <= G * 1024)       fxl: g, group id; sum per group
+           y_int[n]   = sum_g psum[n, g] * m[n, g]                  (int48 accumulator)          fxl: sum over all groups for row n
 
   Software turns it back into a float:
            y[n] = y_int[n] * S * 2**-SCALE_SHIFT * sx

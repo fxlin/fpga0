@@ -10,26 +10,40 @@ y[n] = Σ_g  m[n,g] · ( Σ_{k∈g} q[n,k] · x[k] )       q: int4   x: int8   m
 
 ## Overall design
 
+fxl: below, each "weight row" is conceptually a weight col. but stored in a row fashion. 
+
+```text
+             act_we/addr/wdata (host writes x once per GEMV, 16×int8/beat)
+                               │
+                               ▼
+                       ┌───────────────┐
+                       │ act_mem x[kb] │
+                       └───────┬───────┘
+                               │ 16×int8
+                               ▼
+w_data (16×int4) ───────────► [S1] ─► 16×(int4×int8) ─► [M] ─► adder ─► [S2] ─► group ─► [S3] ─► × w_scale ─► [S4] ─► row ─► [S5] ─► y (int48)
+                               │       multipliers   16×int12   tree   int16     psum   int24    (DSP48E2)   int48    acc
+                               │                                                                     ▲
+w_scale (uint16, group last) ──┴──────────────────── uint16 (rides S1→[M]→S2→S3) ────────────────────┘
 ```
-                      act_we/addr/wdata (host writes x once per GEMV)
-                                    │
-                                    ▼
-                           ┌──────────────────┐
- w_data (16×int4) ──► S1 ─►│ act buffer x[kb] │─► P int4×int8 ─►[M]─► adder ─► S2 ─► group ─► S3 ─► ×scale ─► S4 ─► row ─► S5 ─► y (int48)
- w_scale (on last          └──────────────────┘   multipliers         tree           psum           (DSP)           acc
- beat of group)
-```
+
+fxl -- P: the parallelism of this GEMV engine. i.e. num of lanes within the engine. 
+G: group size, e.g 32 to 128 
 
 One **beat** on the weight stream is 80 bits wide at `P=16`: 16 packed `int4` weights (lane 0 in
 the LSBs) plus a 16-bit group scale mantissa `w_scale` that is meaningful on the final beat of each
-group. A matrix row of `K=256` weights spans `cfg_kb = K/P = 16` beats, divided into scale groups
-of `cfg_gb = G/P` beats.
+group (fxl: an educational simplification; production fpga would use a separate scale stream). 
+A matrix row of `K=256` weights spans `cfg_kb = K/P = 16` beats, divided into scale groups of `cfg_gb = G/P` beats.
 
 The datapath has 5 pipeline stages (6 when `REG_PROD=1` inserts the optional product register `[M]`
 between the multipliers and the adder tree, analyzed in Lab 6) and uses the same global-stall
 `valid`/`ready` flow control as Lab 2.
 
 ## The W4A8 numerics contract
+
+fxl: below, eliminates the need for FPGA hard FP at all. 
+S: largest group scale in the tensor 
+sx: the activation's scale, FP
 
 [`common/quant.py`](../../common/quant.py) defines the single bit-exact contract shared by RTL,
 HLS, and host software:
@@ -41,7 +55,10 @@ HLS, and host software:
 - **No floating point in hardware:** because `S` and `sx` are constant across all groups of a
   tensor, they factor out of the row sum. The engine computes the exact integer `y_int` (48-bit
   signed), and the host multiplies once per output row by `S · sx / 2^15` (`dequant_output`). The
-  hardware has no port for `S` or `sx`.
+  hardware has no port for `S` or `sx`. *(FPGAs can synthesize FP16/FP32 units in LUTs — and
+  end-to-end accelerators do keep row-level FP scaling/norms on chip — but keeping S4–S5 integer
+  preserves 1-cycle feedback accumulation instead of a ~5–8-cycle pipelined FP adder and guarantees
+  bit-exact results across RTL, HLS, and NumPy.)*
 
 ## Streaming dataflow without a central FSM
 
@@ -50,8 +67,15 @@ HLS, and host software:
   by every matrix row, so the host loads it once into a small on-chip RAM (`act_mem`: `MAX_KB`
   words of `8P` bits) via a simple memory-mapped write port (`act_we`, `act_addr`, `act_wdata` —
   no handshake, because a RAM can always accept a write; the contract is "load all of `x`, then
-  stream weights"). For a `256 × 256` GEMV, `act_mem` is written in 16 cycles and read 256 times
+  stream weights"). For a `256 × 256` GEMV (meaning weights in (256,256), x in (256)), `act_mem` is written in 16 cycles and read 256 times
   across 4,096 beats.
+
+ fxl: in FPGA, a "word" has user-defined width. one addressable entry. 
+ here, act_mem's word size is chosen to be 128b = P * 8b (activation is int8), which is callled "word"
+ in a cycle, one word is loaded from the SRAM. larger word would require more parallel wires --> less feasible 
+
+the word size suits read as well. in each beat, the gemv engine reads P*8b out of act_mem (which will be consumed in this beat)
+
 - **Position counters and traveling flags (no central FSM).** There is no `state` register and no
   `case` statement. Two counters (`kb_cnt` within a row, `gb_cnt` within a group) derive `in_glast`
   and `in_rlast` on each accepted beat and address `act_mem[kb_cnt]`. From `S1` onward, those flags

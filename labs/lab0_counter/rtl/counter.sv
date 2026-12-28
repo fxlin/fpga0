@@ -4,6 +4,7 @@
 //   * sequential (always_ff): flip-flops that update only on the rising clock edge
 //   * combinational (assign / always_comb): pure functions of current signal values,
 //     recomputed instantly whenever an input changes (in hardware: gates/LUTs)
+//   fxl: below "count" is ff, "wrap" is combinational... 
 module counter #(
     parameter int WIDTH = 8                 // elaboration-time constant, like a C++ template arg
 ) (

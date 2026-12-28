@@ -7,7 +7,8 @@ keep them accurate and in sync with the code.
 
 Arc: counter → int8 MAC → streaming dot product → W4A8 GEMV engine (Lab 3) → SiLU LUT → a tiny
 char-level LLM whose every matmul runs on the engine in simulation (Lab 5) → timing closure → the same
-engine in Vitis HLS (Labs 7–8) → AXI-Lite wrapper + host driver on AWS F2 (Lab 9).
+engine in Vitis HLS (Labs 7–8) → AXI-Lite wrapper + host driver on AWS F2 (Lab 9) → 2D
+weight-stationary systolic GEMM array for prefill/batching (Lab 10).
 
 ## Where things run
 
@@ -78,9 +79,10 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
 
 ## Verification status
 
-- **Run and passing (open-source tools):** all SV testbenches under Verilator 5.054, Labs 7–8 g++
-  csim, 7 cocotb tests (incl. the Lab 9 host driver against the RTL), Yosys synthesis of
-  `llm_accel_axil`, and `apply_to_cl.py` on AWS's real CL_TEMPLATE plus a lint against `cl_ports.vh`.
+- **Run and passing (open-source tools):** all SV testbenches under Verilator 5.054 (Labs 0–5, 9,
+  and Lab 10 `N=4`/`N=8`), Labs 7–8 g++ csim, 8 cocotb tests (incl. the Lab 9 host driver against
+  the RTL and Lab 10 systolic GEMM), Yosys synthesis of `llm_accel_axil`, and `apply_to_cl.py` on
+  AWS's real CL_TEMPLATE plus a lint against `cl_ports.vh`.
 - **Run and passing (AMD tools, 2026-11-21, Vivado/Vitis 2025.2 on minibox, KU5P, without the
   AR000039913 xsim patch):** all SV testbenches under xsim (Labs 0–5, 9, and Lab 3 with
   `REG_PROD=1` and `0`); `run_impl.sh` for Labs 0–4 and 9 at 4.0 ns (Lab 0: WNS 3.380 ns, 6 LUT,

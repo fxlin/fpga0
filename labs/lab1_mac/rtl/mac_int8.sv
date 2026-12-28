@@ -8,10 +8,11 @@
 //     up to 2^31 / 2^14 = 131072 worst-case products.
 //   * Signedness: an expression is signed ONLY if every operand is signed. Mix in one
 //     unsigned signal and Verilog silently does unsigned math. Declare `signed` explicitly.
-//   * On an AMD FPGA this whole module maps onto one DSP slice (DSP48E2 / DSP58), which
-//     has a hard multiplier and a 48-bit accumulator built in.
+//   * On an AMD FPGA this whole module fits in one DSP slice (DSP48E2 / DSP58), which has a
+//     hard multiplier and a 48-bit accumulator built in. Vivado only maps it there when asked
+//     with (* use_dsp = "yes" *); by default it builds an 8x8 multiply from LUTs (see README).
 module mac_int8 (
-    input  logic               clk,
+    input  logic               clk, // fxl: a "port", clk from external source
     input  logic               rst,
     input  logic               in_valid,
     input  logic               clear,      // with in_valid: start a new sum with this product
@@ -21,12 +22,15 @@ module mac_int8 (
 );
     logic signed [15:0] prod;
     logic signed [31:0] prod_ext;
-    logic signed [31:0] base;
+    logic signed [31:0] base;   // running sum so far
 
+    // fxl: wire lefthand signals to the output on the right
     assign prod     = a * b;                       // signed x signed -> 16-bit signed
     assign prod_ext = {{16{prod[15]}}, prod};      // explicit sign extension to 32 bits
-    assign base     = clear ? 32'sd0 : acc;
+    assign base     = clear ? 32'sd0 : acc;     // fxl: from acc, or 32bit signed zeros if "clear"
 
+    // fxl: clock out the result ... 
+    //  always_ff means "this block always runs, and describes flipflops
     always_ff @(posedge clk) begin
         if (rst) begin
             acc <= '0;

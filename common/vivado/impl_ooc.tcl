@@ -46,15 +46,30 @@ report_timing -max_paths 5 -nworst 1 -path_type full -input_pins -file $outdir/c
 write_checkpoint -force $outdir/routed.dcp
 
 # ---------------------------------------------------------------- one-line summary
-set wns  [get_property SLACK [lindex [get_timing_paths -max_paths 1 -nworst 1 -setup] 0]]
-set fmax [expr {1000.0 / ($period - $wns)}]
-proc count {pattern} { return [llength [get_cells -quiet -hierarchical -filter "REF_NAME =~ $pattern"]] }
-set luts   [count "LUT*"]
-set ffs    [expr {[count "FD*"]}]
-set dsps   [count "DSP*"]
-set bram   [expr {[count "RAMB36*"] + 0.5 * [count "RAMB18*"]}]
-set uram   [count "URAM*"]
-set lutram [expr {[count "RAM16*"] + [count "RAM32*"] + [count "RAM64*"] + [count "SRL*"]}]
-set crit   [get_property STARTPOINT_PIN [lindex [get_timing_paths -max_paths 1 -nworst 1 -setup] 0]]
-puts [format "RESULT top=%s part=%s generics=%s period=%.3fns WNS=%.3fns Fmax=%.0fMHz LUT=%d FF=%d DSP=%d BRAM36=%.1f URAM=%d LUTRAM=%d crit_start=%s" \
+# Timing: the worst setup path. A design with no register-to-register path (Lab 4's ROM: port ->
+# block RAM -> port) has no constrained path at all, so WNS and Fmax are reported as n/a.
+set paths [get_timing_paths -max_paths 1 -nworst 1 -setup]
+if {[llength $paths] > 0 && [get_property SLACK [lindex $paths 0]] ne ""} {
+    set wns_v [get_property SLACK [lindex $paths 0]]
+    set wns   [format "%.3fns" $wns_v]
+    set fmax  [format "%.0fMHz" [expr {1000.0 / ($period - $wns_v)}]]
+    set crit  [get_property STARTPOINT_PIN [lindex $paths 0]]
+} else {
+    set wns "n/a"; set fmax "n/a"; set crit "none"
+}
+# Resources: the same numbers util.rpt shows, read from its tables. Counting cells instead would
+# disagree with the report: a DSP48E2 is a macro of 8 sub-cells, and two small LUTs that share one
+# physical LUT6 count once in "CLB LUTs".
+set util [report_utilization -return_string]
+proc util_row {util name} {
+    if {[regexp -line "^\\|\\s*$name\\s*\\|\\s*(\[0-9.\]+)\\s*\\|" $util -> v]} { return $v }
+    return 0
+}
+set luts   [util_row $util "CLB LUTs"]
+set ffs    [util_row $util "CLB Registers"]
+set dsps   [util_row $util "DSPs"]
+set bram   [util_row $util "Block RAM Tile"]
+set uram   [util_row $util "URAM"]
+set lutram [util_row $util "LUT as Memory"]
+puts [format "RESULT top=%s part=%s generics=%s period=%.3fns WNS=%s Fmax=%s LUT=%s FF=%s DSP=%s BRAM36=%s URAM=%s LUTRAM=%s crit_start=%s" \
           $top $part $generics $period $wns $fmax $luts $ffs $dsps $bram $uram $lutram $crit]

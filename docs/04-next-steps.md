@@ -1,18 +1,21 @@
 # 04 · Next steps
 
-Follow-up exercises, production FPGA skills, hardware options, and references after Lab 9.
+Architectural extensions, production FPGA skills, hardware options, and references after the labs.
 
-## 1. Highest-value exercises in this repo
+## 1. Architectural extensions to build next
 
-1. **Lab 6, ex. 1 — Pipeline the adder tree until the DSP is the limit.** Fastest way to build
-   intuition for Vivado timing reports.
-2. **Lab 9, ex. 1 — Measure PCIe register latency on F2, then predict tokens/s before measuring.**
-   Quantifies the cost of host-to-FPGA round trips.
-3. **Lab 9, ex. 4 — Move weights to HBM via an AXI4 master.** The actual LLM-on-FPGA memory
-   architecture.
-4. **Lab 5, ex. 3–5 & Lab 8, ex. 2 — Keep activations and the full decode step on chip.** Only
-   token IDs cross PCIe.
-5. **Lab 5, ex. 6 — Batch size 2.** Shows how batching doubles MACs per fetched weight byte.
+1. **Pipeline the adder tree until the DSP is the limit (Lab 3 / Lab 6).** Register halfway through
+   `gemv_w4a8`'s adder tree and sweep `PERIOD` in Vivado to build intuition for timing closure.
+2. **Weights in HBM over AXI4 (`extras/f2_hls_hbm_llm` & `extras/u50_vitis_llm`).** Move past Lab
+   9's AXI-Lite BRAM path (`7.67 ms/tok`) to bulk XDMA + HBM2 (`2.16 ms/tok` on F2, `1.69 ms/tok`
+   on U50).
+3. **Always-on-chip decode (Lab 5 / Lab 8).** Keep activations, requantization, SiLU (Lab 4), and
+   attention on chip, driven by a small on-chip command list so only one token ID crosses PCIe per
+   decode step.
+4. **Prefill & batched decode via systolic arrays (Lab 10).** Scale
+   [`labs/lab10_systolic_gemm`](../labs/lab10_systolic_gemm/README.md) with `DSP48E2` packing
+   ([FINDING-u55c-dsp-tutorial.md](FINDING-u55c-dsp-tutorial.md)) and double-buffered weight shadow registers so
+   weight loading overlaps completely with compute.
 
 ## 2. Production skills to learn next (in order)
 

@@ -30,8 +30,9 @@ module gemv_w4a8 #(
     input  logic [7:0]                 cfg_kb,      // K / P  : beats per row
     input  logic [7:0]                 cfg_gb,      // G / P  : beats per scale group
     // activation buffer write port (simple memory-mapped write, no handshake)
-    input  logic                       act_we,
-    input  logic [$clog2(MAX_KB)-1:0]  act_addr,
+    //    fxl: below used to load from SRAM
+    input  logic                       act_we,   // fxl: host controlled, so it decides when writes happen
+    input  logic [$clog2(MAX_KB)-1:0]  act_addr,    // fxl: a 4bit number
     input  logic [8*P-1:0]             act_wdata,   // lane p = act_wdata[8p +: 8]
     // weight stream
     input  logic                       w_valid,
@@ -57,9 +58,9 @@ module gemv_w4a8 #(
 
     // ------------------------------------------------------------------ activation buffer
     // Small (K * 8 bits), read every cycle, so it lives in on-chip RAM next to the datapath.
-    logic [8*P-1:0] act_mem [MAX_KB];
+    logic [8*P-1:0] act_mem [MAX_KB];   // fxl: 16 words of 128 bits each. likely impl as LUT
     always_ff @(posedge clk) begin
-        if (act_we) act_mem[act_addr] <= act_wdata;
+        if (act_we) act_mem[act_addr] <= act_wdata;  // fxl: host controls act_we
     end
 
     // ------------------------------------------------------------------ position counters
@@ -69,6 +70,8 @@ module gemv_w4a8 #(
     assign in_glast = (gb_cnt == cfg_gb - 8'd1);
     assign in_rlast = (kb_cnt == cfg_kb - 8'd1);
 
+    //   fxl:each always_ff is a group of pipeline ff. every signal assigned "<=" become ff
+    //   between two ff blocks are comb logic...
     always_ff @(posedge clk) begin
         if (rst || clear) begin
             kb_cnt <= '0;
@@ -98,7 +101,12 @@ module gemv_w4a8 #(
     end
 
     // ------------------------------------------------------------------ S2: P products + adder tree
-    logic [P-1:0][PW-1:0] prod;
+    // use_dsp = "no": keep these small multiplies in LUTs. Without it Vivado's DSP inference
+    // reads "products into an adder tree" as a multiply-accumulate cascade, then builds that
+    // cascade from LUTs anyway (4x8 is too small for a DSP48E2 by default). The tree below ends
+    // up as a chain of P-1 adders: 31 logic levels and 163 MHz at P=16, against 11 levels and
+    // 320 MHz with the attribute (Vivado 2025.2, KU5P, 4 ns target). See Lab 6.
+    (* use_dsp = "no" *) logic [P-1:0][PW-1:0] prod;
     for (genvar p = 0; p < P; p++) begin : g_mul
         // int4 x int8. The PW'() cast sizes the multiply to 12 bits so nothing is truncated.
         assign prod[p] = PW'($signed(s1_w[4*p +: 4]) * $signed(s1_x[8*p +: 8]));

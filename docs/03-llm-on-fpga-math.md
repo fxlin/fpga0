@@ -22,7 +22,9 @@ tokens/s  ≤  effective memory bandwidth  /  bytes read per token
 
 ## 2. Sizing lanes (`P`) to saturate HBM
 
-Lab 3's engine consumes one beat of `P` int4 weights (`P / 2` bytes) per clock cycle:
+A **lane** is one parallel multiply datapath (`int4 weight × int8 activation` feeding the
+dot-product adder tree, analogous to SIMD width). A **`P`-lane** engine processes `P` weights
+every clock cycle — consuming one beat of `P / 2` bytes of int4 weights per cycle:
 
 ```
 engine bandwidth = (P / 2) × f_clk       (P = 16 @ 300 MHz → 8 B × 300 M = 2.4 GB/s)
@@ -37,10 +39,16 @@ lanes needed (P) = 2 × BW / f_clk
 | **NVIDIA H100 SXM** (reference) | 80 GB, 3.35 TB/s | — | — | ≈ **740 tok/s** |
 
 Key takeaways:
-- **DSPs and LUTs are not the bottleneck.** Both FPGAs have nearly 2× more DSPs than `P`, and for
-  `int4 × int8` Vivado builds lanes from LUTs anyway — Lab 6 measured **~41 LUTs and 24 FFs per
-  lane** (Vivado 2025.2 on UltraScale+ KU5P, adder tree and pipeline registers included). On U55C,
-  3,300 lanes take ~10% of the 1.30 M LUTs; on V80, 5,500 lanes take <10% of the 2.6 M LUTs.
+- **DSPs and LUTs are not the bottleneck.** Both FPGAs have far more compute than batch-1 decode
+  needs, whether you map lanes to DSPs or LUTs:
+  - **In DSPs:** V80's `DSP58` has native **3× INT8 dot-product** mode (5,500 lanes ≈ 1,834 DSP58s,
+    17% of the chip); U55C's `DSP48E2` supports manual **2× packing** per slice
+    ([FINDING-u55c-dsp-tutorial.md](FINDING-u55c-dsp-tutorial.md)).
+  - **In LUTs:** for narrow `int4 × int8` math, Labs 3 and 6 map lane multiplies to LUTs
+    (`(* use_dsp = "no" *)` so Vivado builds a fast parallel adder tree rather than a serial DSP
+    chain), measuring **~41 LUTs and 24 FFs per lane** (Vivado 2025.2 on UltraScale+ KU5P, adder
+    tree + pipeline registers included) — ~10% of U55C's 1.30 M LUTs for 3,300 lanes, and <10% of
+    V80's 2.6 M LUTs for 5,500 lanes.
 - **Peak ≠ achieved bandwidth.** AMD's V80 reference design quotes achieved HBM bandwidth
   "approaching **460 GB/s**" vs. 820 GB/s datasheet peak. Saturating HBM requires keeping all
   **pseudo-channels** busy with long sequential bursts — a weight-layout compiler problem (the
@@ -57,8 +65,8 @@ run without DRAM at aggregate BRAM/URAM port bandwidth — a batch-1 latency reg
 
 ## 4. Batching and prefill: when compute dominates
 
-At batch size `B` (Lab 5, ex. 6), each fetched weight beat multiplies `B` activation vectors —
-same bytes read, `B×` the MACs:
+At batch size `B`, each fetched weight beat multiplies `B` activation vectors — same bytes read,
+`B×` the MACs:
 
 ```
 MACs/cycle = P × B          bytes/cycle = P / 2  (unchanged)
@@ -72,15 +80,31 @@ compute-bound. Prefilling an 8B model takes `2 × 8.03×10⁹ × 4096` ≈ **66 
 **~0.1 s** on an H100 — why production setups often restrict prompt length or split **GPU prefill +
 FPGA decode**.
 
-## 5. Lab 5 vs. a production accelerator
+### Adder trees vs. 2D systolic arrays
+
+The workload determines the microarchitecture:
+
+| Architecture | Where in this course | Compute per cycle | Edge I/O per cycle | Critical path as size grows | Best regime |
+|---|---|---:|---:|---|---|
+| **1D streaming GEMV + adder tree** | Labs 2–3, 6 | $P$ MACs | $P$ weights (streamed) | Grows: $\log_2 P$ tree + wide routing fan-out | Batch-1 decode (`B = 1`, bandwidth-bound) |
+| **2D weight-stationary systolic array** | [Lab 10](../labs/lab10_systolic_gemm/README.md) | $N^2$ MACs | $N$ acts + $N$ outputs | Constant: 1 local MAC + 1 registered neighbor hop | Prefill & batched decode (`B ≫ 1`, compute-bound) |
+
+In a 2D weight-stationary array, an $N \times N$ grid of processing elements holds stationary
+weights while activations march left-to-right and partial sums cascade top-to-bottom along
+dedicated vertical DSP wires (`PCIN → PCOUT`, see [FINDING-u55c-dsp-tutorial.md](FINDING-u55c-dsp-tutorial.md)).
+Removing global broadcast buses and wide reduction trees solves both problems at once: $O(N^2)$
+compute from $O(N)$ edge bandwidth, and constant critical-path delay as the array scales.
+
+## 5. Lab 5 vs. a production FPGA accelerator
 
 Lab 5's tiny-LLM **SoC** (*System-on-Chip*) runs all 603 GEMVs of a 67-token generation. A
-production engine keeps the same core datapath and replaces each simplification:
+production FPGA LLM accelerator (e.g., FlightLLM, FlexLLM) keeps the same core datapath and
+replaces each simplification:
 
-| Lab 5 simplification | Production accelerator |
+| Lab 5 simplification | Production FPGA accelerator |
 |---|---|
-| On-chip `wmem` array, 0-cycle read | External **HBM** over **AXI4 + NoC**: high latency, bursts, multi-channel, outstanding requests (Lab 5 ex. 2) |
-| `cocotb` writes activations and reads every GEMV result | Activations stay on chip; only token IDs cross **PCIe** (Lab 5 ex. 3–5) |
+| On-chip `wmem` array, 0-cycle read | External **HBM** over **AXI4 + NoC**: high latency, bursts, multi-channel, outstanding requests (Lab 8 & `extras/f2_hls_hbm_llm`) |
+| `cocotb` writes activations and reads every GEMV result | Activations stay on chip; only token IDs cross **PCIe** |
 | Norms, RoPE, attention, softmax in NumPy | On-chip vector/special-function units (Lab 4 pattern) + HBM KV-cache attention unit |
 | One host command per GEMV | Custom **ISA** (*instruction set architecture*) on an on-chip sequencer; compiler emits layer programs |
 | 16 lanes (~100 MHz ECP5 / ~250 MHz UltraScale+) | Thousands of lanes at 250–400 MHz, **floorplanned** across die regions, weeks of timing closure |

@@ -44,8 +44,10 @@ How to read it:
   The DSP budget is fine. The hard parts at that scale are elsewhere: routing 5,500 lanes'
   worth of adder tree, keeping every HBM channel busy, and timing closure (Part B).
 
-*Caveat:* Yosys is an estimate. Vivado's mapping differs in detail, and only place & route
-gives real timing for an AMD part.
+*Caveat:* Yosys is an estimate, and Vivado maps this engine differently. Measured with Vivado
+2025.2 on a KU5P (Lab 6): 1 DSP at every P, because the lane multipliers go into LUTs, and
+414 / 743 / 1,395 / 2,707 LUTs for P = 8 / 16 / 32 / 64, about 41 LUTs per lane instead of the
+~100 that `-nodsp` suggests here. Only place & route gives real timing for an AMD part.
 
 ## Part B: real timing (Yosys + nextpnr → Lattice ECP5-85K)
 

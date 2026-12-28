@@ -25,6 +25,10 @@ def run(lab_dir: str | Path, toplevel: str, sources: list[str], test_module: str
     if sim == "verilator":
         # -Wall: show every lint warning. Lint warnings are free bug reports; read them.
         build_args = ["-Wall", "-Wno-DECLFILENAME", "-Wno-UNUSEDPARAM"]
+        if sys.platform == "darwin":
+            # Homebrew's Verilator bottle leaves the C++ standard to the compiler's default, and
+            # Apple clang <= 16 defaults to C++98; Verilator's runtime needs C++14 or newer.
+            build_args += ["-CFLAGS", "-std=gnu++20"]
         if waves:
             build_args += ["--trace-fst", "--trace-structs"]
     build_dir = lab_dir / "sim_build" / (sim + (f"_{build_tag}" if build_tag else ""))

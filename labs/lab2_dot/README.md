@@ -16,6 +16,8 @@ with backpressure**.
   └───────────────────┘     └──────────────────┘     └────────────────────┘
 ```
 
+fxl: each beat sends in P pairs. the above: a pipeline
+
 A **beat** is one `valid && ready` transfer across the stream interface ("beat" is standard AXI
 vocabulary; the hierarchy to keep in mind is *lane < beat < vector*). Each input beat packs $P$
 signed `int8` pairs `(a_p, b_p)` into wide buses (`in_a[8p +: 8]`, `in_b[8p +: 8]`). Because a
