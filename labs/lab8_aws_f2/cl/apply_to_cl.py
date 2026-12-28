@@ -21,10 +21,15 @@ PKG = HERE.parent
 REPO = PKG.parents[1]
 HLS_DIR = PKG / "hls_rtl"
 WRAPPER = PKG / "rtl" / "llm_hls_f2_wrapper.sv"
+WRAPPER_512 = PKG / "rtl" / "llm_f2_512_wrapper.sv"
 RTL_FILES = [
     REPO / "labs" / "lab3_gemv" / "rtl" / "gemv_w4a8.sv",
     REPO / "labs" / "lab7_axi_kernel" / "rtl" / "gemv_w4a8_kernel_rtl.sv",
     PKG / "rtl" / "gemv_w4a8_kernel_rtl_shim.sv",
+]
+RTL_4X_FILES = [
+    REPO / "labs" / "lab3_gemv" / "rtl" / "gemv_w4a8.sv",
+    REPO / "labs" / "lab7_axi_kernel" / "rtl" / "gemv_w4a8_kernel_4x_rtl.sv",
 ]
 
 OCL_SPLIT_SNIPPET = r"""  // ---- f2_hls_hbm_llm: split OCL BAR0 between CL_OCL_SLV (0x0000) and llm_hls_f2_wrapper (0x1000)
@@ -173,8 +178,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Patch AWS cl_dram_hbm_dma for Lab 8 HBM2 + XDMA.")
     ap.add_argument("cl_dir", nargs="?", default=os.environ.get("CL_DIR", ""),
                     help="Path to cl_dram_hbm_dma directory (defaults to $CL_DIR)")
-    ap.add_argument("--rtl", action="store_true",
-                    help="Use Lab 7 hand-written SV RTL kernel instead of Vitis HLS hls_rtl/")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--rtl", action="store_true",
+                      help="Use Lab 7 1x hand-written SV RTL kernel instead of Vitis HLS hls_rtl/")
+    mode.add_argument("--4x", dest="four_x", action="store_true",
+                      help="Use Lab 7 4x row-parallel native 512-bit RTL kernel (no AXI width bridge)")
     args = ap.parse_args()
 
     cl_dir = Path(args.cl_dir).resolve()
@@ -185,12 +193,20 @@ def main() -> None:
 
     # 1. Copy kernel RTL files + wrapper
     design_dir = cl_dir / "design"
-    if args.rtl:
+    wrapper_path = WRAPPER_512 if args.four_x else WRAPPER
+    wrapper_mod  = "llm_f2_512_wrapper" if args.four_x else "llm_hls_f2_wrapper"
+    if args.four_x:
+        kernel_sim_files = [f.name for f in RTL_4X_FILES]
+        for f in RTL_4X_FILES:
+            shutil.copy(f, design_dir / f.name)
+        enc_glob = "gemv_w4a8*.sv llm_f2_512_wrapper.sv"
+        print(f"copied {len(RTL_4X_FILES)} 4x 512b RTL files + {wrapper_path.name} -> design/")
+    elif args.rtl:
         kernel_sim_files = [f.name for f in RTL_FILES]
         for f in RTL_FILES:
             shutil.copy(f, design_dir / f.name)
         enc_glob = "gemv_w4a8*.sv llm_hls_f2_wrapper.sv"
-        print(f"copied {len(RTL_FILES)} SV RTL kernel files + {WRAPPER.name} -> design/")
+        print(f"copied {len(RTL_FILES)} SV RTL kernel files + {wrapper_path.name} -> design/")
     else:
         kernel_sim_files = []
         n_hls = 0
@@ -201,8 +217,8 @@ def main() -> None:
                 if f.suffix == ".v":
                     kernel_sim_files.append(f.name)
         enc_glob = "gemv_w4a8_kernel*.{v,vh} llm_hls_f2_wrapper.sv"
-        print(f"copied {n_hls} HLS RTL files + {WRAPPER.name} -> design/")
-    shutil.copy(WRAPPER, design_dir / WRAPPER.name)
+        print(f"copied {n_hls} HLS RTL files + {wrapper_path.name} -> design/")
+    shutil.copy(wrapper_path, design_dir / wrapper_path.name)
 
     # 2. Disable virtual JTAG ILAs/VIOs for faster build
     dsrc = defs.read_text()
@@ -215,8 +231,9 @@ def main() -> None:
     if "U_LLM_HLS_F2" in src:
         print("cl_dram_hbm_dma.sv: already patched")
     else:
+        inst_snippet = WRAPPER_INST_SNIPPET.replace("llm_hls_f2_wrapper", wrapper_mod, 1)
         mstr_pat = re.compile(r"[ \t]*cl_dram_dma_axi_mstr\s+CL_DRAM_DMA_AXI_MSTR\s*\(.*?\);\s*", re.S)
-        src, n1 = mstr_pat.subn(WRAPPER_INST_SNIPPET + "\n", src, count=1)
+        src, n1 = mstr_pat.subn(inst_snippet + "\n", src, count=1)
         if n1 != 1:
             sys.exit("ERROR: could not find CL_DRAM_DMA_AXI_MSTR instantiation")
 
@@ -232,15 +249,15 @@ def main() -> None:
         src = re.sub(r"^[ \t]*logic[ \t]+ocl_sync_rst_n;[ \t]*\n", "", src, count=1, flags=re.M)
 
         top.write_text(src)
-        print("cl_dram_hbm_dma.sv: patched OCL splitter and replaced CL_DRAM_DMA_AXI_MSTR with U_LLM_HLS_F2")
+        print(f"cl_dram_hbm_dma.sv: patched OCL splitter and replaced CL_DRAM_DMA_AXI_MSTR with {wrapper_mod}")
 
     # 3b. Register kernel files + wrapper in verif/scripts/top.*.f
     extra_lines = [f"${{CL_DIR}}/design/{name}" for name in kernel_sim_files]
-    extra_lines.append(f"${{CL_DIR}}/design/{WRAPPER.name}")
+    extra_lines.append(f"${{CL_DIR}}/design/{wrapper_path.name}")
     block = "\n".join(extra_lines) + "\n"
     for flist_name in ("top.xsim.f", "top.vcs.f", "top.questa.f"):
         flist = cl_dir / "verif" / "scripts" / flist_name
-        if flist.exists() and "llm_hls_f2_wrapper.sv" not in flist.read_text():
+        if flist.exists() and wrapper_path.name not in flist.read_text():
             ftxt = flist.read_text()
             anchor = "${CL_DIR}/design/cl_dram_hbm_dma.sv"
             if anchor in ftxt:
@@ -269,12 +286,13 @@ def main() -> None:
     # 4. Copy smoke test and register in Makefile.tests
     tests = cl_dir / "verif" / "tests"
     if tests.exists():
-        shutil.copy(HERE / "cl_llm_hbm_smoke_test.sv", tests / "cl_llm_hbm_smoke_test.sv")
+        test_name = "cl_llm_hbm_4x_smoke_test" if args.four_x else "cl_llm_hbm_smoke_test"
+        shutil.copy(HERE / f"{test_name}.sv", tests / f"{test_name}.sv")
         mk = cl_dir / "verif" / "scripts" / "Makefile.tests"
-        if mk.exists() and "cl_llm_hbm_smoke_test" not in mk.read_text():
+        if mk.exists() and test_name not in mk.read_text():
             with open(mk, "a") as f:
-                f.write("\ncl_llm_hbm_smoke_test: TEST=cl_llm_hbm_smoke_test\ncl_llm_hbm_smoke_test: all\n")
-        print("added verif/tests/cl_llm_hbm_smoke_test.sv")
+                f.write(f"\n{test_name}: TEST={test_name}\n{test_name}: all\n")
+        print(f"added verif/tests/{test_name}.sv")
 
 
 if __name__ == "__main__":

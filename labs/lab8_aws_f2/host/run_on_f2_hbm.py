@@ -50,21 +50,48 @@ ID_REG  = HLS_BASE + 0x100
 PERF_R  = HLS_BASE + 0x104
 DBG_R   = HLS_BASE + 0x108
 
-MAGIC = 0x4C4C4D38  # "LLM8"
+MAGIC = 0x4C4C4D38     # "LLM8" (1x 128b + bridge)
+MAGIC_4X = 0x4C4C4D34  # "LLM4" (4x row-parallel native 512b, no bridge)
 WMEM_WORDS = 8192
+WMEM_WORDS_512 = 2048
 HBM_WMEM = 0x10_0000_0000
 HBM_ACT  = 0x10_0010_0000
 HBM_Y    = 0x10_0020_0000
 
 
+def pack_weights_4x(lines: list[str], man: dict) -> tuple[bytearray, dict[str, tuple[int, int]]]:
+    """Pack weights.hex 4-row-interleaved into 512-bit (64 B) HBM words for the 4x kernel."""
+    wbuf = bytearray(WMEM_WORDS_512 * 64)
+    layout: dict[str, tuple[int, int]] = {}
+    next_b512 = 0
+    for name, L in man["layers"].items():
+        base1x, rows, kb = int(L["base"]), int(L["rows"]), int(L["kb"])
+        row_groups = (rows + 3) // 4
+        b512 = next_b512
+        for rg in range(row_groups):
+            for b in range(kb):
+                word_off = 64 * (b512 + rg * kb + b)
+                for e in range(4):
+                    r = rg * 4 + e
+                    if r < rows:
+                        val = int(lines[base1x + r * kb + b], 16)
+                        wbuf[word_off + 16 * e:word_off + 16 * (e + 1)] = val.to_bytes(16, "little")
+        layout[name] = (b512, row_groups * kb)
+        next_b512 += row_groups * kb
+    assert next_b512 <= WMEM_WORDS_512
+    return wbuf, layout
+
+
 class F2HbmGemvLinear:
-    def __init__(self, bar: F2Bar, h2c_fd: int, c2h_fd: int, man: dict, qm: QuantizedModel, verify: bool = True):
+    def __init__(self, bar: F2Bar, h2c_fd: int, c2h_fd: int, man: dict, qm: QuantizedModel,
+                 verify: bool = True, layout_4x: dict[str, tuple[int, int]] | None = None):
         self.bar = bar
         self.h2c_fd = h2c_fd
         self.c2h_fd = c2h_fd
         self.man = man
         self.qm = qm
         self.verify = verify
+        self.layout_4x = layout_4x
         self.calls = 0
         self.mismatches = 0
         self.engine_cycles = 0
@@ -89,9 +116,10 @@ class F2HbmGemvLinear:
         os.pwrite(self.h2c_fd, buf, HBM_ACT)
         t1 = time.perf_counter()
 
+        base, beats = self.layout_4x[name] if self.layout_4x else (int(L["base"]), int(L["beats"]))
         bar = self.bar
-        bar.poke(BASE_R, int(L["base"]))
-        bar.poke(BEATS_R, int(L["beats"]))
+        bar.poke(BASE_R, base)
+        bar.poke(BEATS_R, beats)
         bar.poke(ROWS_R, int(L["rows"]))
         bar.poke(KB_R, int(L["kb"]))
         bar.poke(GB_R, int(L["gb"]))
@@ -126,6 +154,8 @@ def main() -> None:
     ap.add_argument("--prompt", default="ROMEO:")
     ap.add_argument("--n-new", type=int, default=60)
     ap.add_argument("--no-verify", action="store_true")
+    ap.add_argument("--4x", dest="four_x", action="store_true",
+                    help="Target 4x row-parallel native 512-bit AFI (ID 0x4C4C4D34)")
     args = ap.parse_args()
     prompt = args.prompt.replace("\\n", "\n") + "\n"
 
@@ -134,10 +164,16 @@ def main() -> None:
     qm = QuantizedModel(params, cfg, G=man["G"])
 
     lines = (TINYLLM / "build" / "weights.hex").read_text().split()
-    assert len(lines) <= WMEM_WORDS
-    wbuf = bytearray(WMEM_WORDS * 16)
-    for i, line in enumerate(lines):
-        wbuf[16 * i:16 * (i + 1)] = int(line, 16).to_bytes(16, "little")
+    if args.four_x:
+        wbuf, layout_4x = pack_weights_4x(lines, man)
+        expected_id = MAGIC_4X
+    else:
+        assert len(lines) <= WMEM_WORDS
+        wbuf = bytearray(WMEM_WORDS * 16)
+        for i, line in enumerate(lines):
+            wbuf[16 * i:16 * (i + 1)] = int(line, 16).to_bytes(16, "little")
+        layout_4x = None
+        expected_id = MAGIC
 
     bar = F2Bar(slot=args.slot)
     if hasattr(bar.lib, "aws_clkgen_deassert_resets"):
@@ -160,8 +196,8 @@ def main() -> None:
             raise RuntimeError(f"HBM not ready: status={st:#x}")
 
         ident = bar.peek(ID_REG)
-        if ident != MAGIC:
-            raise RuntimeError(f"unexpected ID {ident:#010x}, expected {MAGIC:#010x}")
+        if ident != expected_id:
+            raise RuntimeError(f"unexpected ID {ident:#010x}, expected {expected_id:#010x}")
 
         # Enable ap_done interrupt so wrapper PERF counter tracks completion accurately
         bar.poke(GIE, 1)
@@ -178,7 +214,7 @@ def main() -> None:
         wload_s = time.perf_counter() - t0
         print(f"loaded {len(lines)} weight beats ({len(wbuf) // 1024} KiB) into F2 HBM2 via XDMA in {wload_s * 1e3:.2f} ms")
 
-        backend = F2HbmGemvLinear(bar, h2c_fd, c2h_fd, man, qm, verify=not args.no_verify)
+        backend = F2HbmGemvLinear(bar, h2c_fd, c2h_fd, man, qm, verify=not args.no_verify, layout_4x=layout_4x)
         t0 = time.perf_counter()
         text = generate(TinyLLM(cfg, params, backend), vocab, prompt, args.n_new)
         wall_s = time.perf_counter() - t0

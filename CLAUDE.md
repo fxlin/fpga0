@@ -56,9 +56,11 @@ labs/lab3_gemv: REG_PROD=0|1 ./run_sim.sh
 labs/lab5_timing/run_sweep.sh         # PERIOD default 2.5; summarize.py turns RESULT lines into a table
 labs/lab6_hls_gemv/run_hls.sh [csim|csynth|cosim|impl|package|all]   # Vitis HLS (vitis-run / v++)
 labs/lab6_hls_gemv/run_csim_gcc.sh    # same C++ with g++ + AMD's open ap_int headers, no Vitis
-labs/lab7_axi_kernel/run_rtl_sim.sh   # 603-call AXI4 simulation of hand-written RTL kernel (Verilator/xsim)
+labs/lab7_axi_kernel/run_rtl_sim.sh   # 603-call AXI4 sim of 1x RTL kernel (run_rtl_4x_sim.sh for 4x 512b)
+labs/lab7_axi_kernel/run_csim_4x_gcc.sh # 603-call g++ csim of 4x row-parallel 512b HLS kernel
 labs/lab7_axi_kernel/run_hls.sh ...   # HLS kernel; MAX_CALLS (default 9) limits co-sim
-labs/lab8_aws_f2/run_sim.sh           # 128->512b bridge + Lab 7 kernel (KERNEL=hls|rtl) vs. 512b HBM model
+labs/lab8_aws_f2/run_sim.sh           # 128->512b bridge + Lab 7 1x kernel (KERNEL=hls|rtl) vs. 512b HBM model
+labs/lab8_aws_f2/run_sim_4x.sh        # bridgeless 512b F2 wrapper + Lab 7 4x RTL kernel (603 calls)
 extras/f2_axil_bram/run_sim.sh        # archived BAR0-only BRAM prototype (N_RUN default 27)
 pytest                                # optional cocotb tests (test_*_runner in labs/)
 ```

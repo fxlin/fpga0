@@ -28,8 +28,10 @@ set extra {}
 if {[info exists ::env(SYNTH_OPTS)]} { set extra $::env(SYNTH_OPTS) }
 synth_design -top $top -part $part -mode out_of_context {*}$gargs {*}$extra
 
-# One clock on the port named clk. Period in ns: 4.0 = 250 MHz, 3.333 = 300 MHz, 2.5 = 400 MHz.
-create_clock -name clk -period $period [get_ports clk]
+# One clock on the port named clk (or ap_clk for Vitis/AXI kernels). Period in ns: 4.0 = 250 MHz.
+set clk_port [get_ports -quiet clk]
+if {[llength $clk_port] == 0} { set clk_port [get_ports ap_clk] }
+create_clock -name clk -period $period $clk_port
 report_utilization -file $outdir/util_post_synth.rpt
 
 # ---------------------------------------------------------------- implement

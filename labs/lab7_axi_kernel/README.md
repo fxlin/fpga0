@@ -113,20 +113,35 @@ SmartConnect width conversion (128-bit @ 200 MHz ↔ 256-bit @ 450 MHz HBM2), cl
 and XDMA host buffers exposed to Python via `pyxrt`. Lab 8 then takes the exact same kernel RTL and
 wires all of that by hand on AWS EC2 F2.
 
-**Bandwidth arithmetic.** Each 80-bit beat is stored in a 128-bit memory word (`mem_word_t`), so at
-250 MHz and 1 beat/cycle the kernel requests 4.0 GB/s from memory to deliver 2.5 GB/s of payload
-(see [docs/05-hbm.md](../../docs/05-hbm.md#3-bus-width-clock-domains-and-saturating-a-channel) for
-scaling to 512-bit × 32 PCs).
+**Bandwidth arithmetic & 4× row-parallel scaling (`512-bit` AXI4).** In the 1× baseline, each
+80-bit beat sits in a 128-bit word (`mem_word_t`), so at 250 MHz and 1 beat/cycle the kernel
+requests 4.0 GB/s to deliver 2.5 GB/s of payload. To saturate a `14.4 GB/s` HBM2 pseudo-channel
+(`256-bit @ 450 MHz`) **and** eliminate the AWS F2 width-conversion bridge, Lab 7 also includes a
+**4× row-parallel native 512-bit** variant in both HLS (`gemv_w4a8_kernel_4x.cpp`) and RTL
+(`gemv_w4a8_kernel_4x_rtl.sv`):
+
+- **Four parallel `P = 16` engines across 4 weight rows** (RTL reuses 4 unmodified instances of
+  Lab 3's `gemv_w4a8`, `4 DSP48E2` total), sharing one broadcast 128-bit activation word `act[b]`.
+- **Native 512-bit (`AxSIZE = 6`, 64 B aligned) on both `gmem0` and `gmem1`:** each 512-bit weight
+  beat packs 4 interleaved rows (`16.0 GB/s` at 250 MHz), `load_act` reads 4 × 128-bit words per
+  beat, and `write_y` packs 8 × `int64` rows per beat (with exact byte-masked `WSTRB` on odd tails
+  like `lm_head`'s 65th row).
+- See [docs/05-hbm.md](../../docs/05-hbm.md#3-bus-width-clock-domains-and-saturating-a-channel)
+  for scaling further across all 32 HBM2 pseudo-channels.
 
 ## Code map
 
 | File | Role |
 |---|---|
-| [`src/gemv_w4a8_kernel.h`](src/gemv_w4a8_kernel.h), [`src/gemv_w4a8_kernel.cpp`](src/gemv_w4a8_kernel.cpp) | HLS track: `DATAFLOW` processes + `m_axi`/`s_axilite` pragmas |
-| [`tb/tb_gemv_w4a8_kernel.cpp`](tb/tb_gemv_w4a8_kernel.cpp) | C++ testbench replaying the 603-call tiny-LLM trace |
+| [`src/gemv_w4a8_kernel.h`](src/gemv_w4a8_kernel.h), [`src/gemv_w4a8_kernel.cpp`](src/gemv_w4a8_kernel.cpp) | 1× HLS track (128b): `DATAFLOW` processes + `m_axi`/`s_axilite` pragmas |
+| [`tb/tb_gemv_w4a8_kernel.cpp`](tb/tb_gemv_w4a8_kernel.cpp) | 1× C++ testbench replaying the 603-call tiny-LLM trace |
 | [`hls_config.cfg.in`](hls_config.cfg.in) | Vitis 2025.2 HLS project config template |
-| [`rtl/gemv_w4a8_kernel_rtl.sv`](rtl/gemv_w4a8_kernel_rtl.sv) | RTL track: AXI4-Lite slave + aligned AXI4 masters around Lab 3's `gemv_w4a8` |
-| [`tb/tb_rtl_kernel.sv`](tb/tb_rtl_kernel.sv) | SV testbench with AXI4 HBM slave BFM + 4 KB / alignment checks (603 calls) |
+| [`rtl/gemv_w4a8_kernel_rtl.sv`](rtl/gemv_w4a8_kernel_rtl.sv) | 1× RTL track (128b): AXI4-Lite slave + aligned AXI4 masters around Lab 3's `gemv_w4a8` |
+| [`tb/tb_rtl_kernel.sv`](tb/tb_rtl_kernel.sv) | 1× SV testbench with 128b AXI4 HBM slave BFM + 4 KB / alignment checks (603 calls) |
+| [`src/gemv_w4a8_kernel_4x.h`](src/gemv_w4a8_kernel_4x.h), [`src/gemv_w4a8_kernel_4x.cpp`](src/gemv_w4a8_kernel_4x.cpp) | **4× row-parallel HLS track (native 512b):** 4 parallel `P=16` rows/cycle, 8 rows/512b write |
+| [`tb/tb_gemv_w4a8_kernel_4x.cpp`](tb/tb_gemv_w4a8_kernel_4x.cpp), [`run_csim_4x_gcc.sh`](run_csim_4x_gcc.sh) | 4× C++ testbench repacking weights 4-row-interleaved (603 calls, 116,044 512b beats) |
+| [`rtl/gemv_w4a8_kernel_4x_rtl.sv`](rtl/gemv_w4a8_kernel_4x_rtl.sv) | **4× row-parallel RTL track (native 512b):** 4× Lab 3 `gemv_w4a8` (`4 DSP48E2`), `AxSIZE=6` |
+| [`tb/tb_rtl_kernel_4x.sv`](tb/tb_rtl_kernel_4x.sv), [`run_rtl_4x_sim.sh`](run_rtl_4x_sim.sh) | 4× SV testbench with 512b HBM BFM + strict 64 B / 4 KB / tail `WSTRB` checks (603 calls) |
 | [`u50/build_u50_xclbin.sh`](u50/build_u50_xclbin.sh) | Alveo U50 HLS build (`v++ -c` + `v++ -l` → `.xclbin`) |
 | [`u50/package_rtl_xo.tcl`](u50/package_rtl_xo.tcl), [`u50/build_u50_rtl_xclbin.sh`](u50/build_u50_rtl_xclbin.sh) | Alveo U50 RTL Kernel build (`package_xo` + `v++ -l` → `.xclbin`) |
 | [`u50/run_on_u50.py`](u50/run_on_u50.py) | `pyxrt` host runner on Alveo U50 (works with both HLS and RTL `.xclbin`s) |
@@ -136,13 +151,15 @@ scaling to 512-bit × 32 PCs).
 ## How to run
 
 ```bash
-# 1. RTL track: full 603-call AXI4 simulation (xsim default, or SIM=verilator ~0.35 s)
-./run_rtl_sim.sh
+# 1. RTL track: full 603-call AXI4 simulation (xsim default, or SIM=verilator)
+./run_rtl_sim.sh                  # 1x (128-bit)
 SIM=verilator ./run_rtl_sim.sh
-./run_rtl_impl.sh          # Vivado OOC synth + P&R of gemv_w4a8_kernel_rtl
+SIM=verilator ./run_rtl_4x_sim.sh # 4x row-parallel (native 512-bit, ~0.13 s)
+./run_rtl_impl.sh                 # Vivado OOC synth + P&R of gemv_w4a8_kernel_rtl
 
 # 2. HLS track: g++ C simulation (no Vitis needed) + Vitis HLS flow
-./run_csim_gcc.sh          # 603 calls, 463,372 weight beats
+./run_csim_gcc.sh          # 1x: 603 calls, 463,372 128-bit weight beats
+./run_csim_4x_gcc.sh       # 4x: 603 calls, 116,044 512-bit weight beats
 ./run_hls.sh csim          # same inside Vitis
 ./run_hls.sh csynth        # inspect DATAFLOW channels, II, and generated AXI Verilog
 ./run_hls.sh cosim         # RTL co-sim of first MAX_CALLS calls (default 9 = 1 token)
@@ -161,26 +178,43 @@ python3 u50/run_on_u50.py --xclbin /data00/scratch/ido/u50_llm/gemv_w4a8_kernel.
 
 ### Simulation (603 GEMV calls, 67 tokens, 463,372 weight beats)
 
-- **RTL AXI4 kernel (`SIM=verilator ./run_rtl_sim.sh`):**
+- **1× RTL AXI4 kernel (`SIM=verilator ./run_rtl_sim.sh`):**
   ```text
   603 GEMV calls, 463372 weight beats, 749529 cycles (1243 cyc/call), 0 mismatches, 0 proto errors
   TEST PASSED
   ```
-- **HLS C simulation (`./run_csim_gcc.sh`):**
+- **4× row-parallel 512-bit RTL kernel (`SIM=verilator ./run_rtl_4x_sim.sh`):**
+  ```text
+  603 GEMV calls, 116044 512-bit weight beats, 152559 cycles (253 cyc/call), 0 mismatches, 0 proto errors
+  TEST PASSED
+  ```
+- **1× HLS C simulation (`./run_csim_gcc.sh`):**
   ```text
   603 GEMV calls, 463372 weight beats, 0 mismatches
+  TEST PASSED
+  ```
+- **4× row-parallel 512-bit HLS C simulation (`./run_csim_4x_gcc.sh`):**
+  ```text
+  603 GEMV calls, 116044 512-bit weight beats (1732 words packed), 0 mismatches
   TEST PASSED
   ```
 
 ### Post-route OOC implementation (KU5P @ 4.0 ns / 250 MHz, Vivado/Vitis 2025.2)
 
-| Metric | Lab 6 bare HLS datapath | Lab 7 HLS AXI + DATAFLOW kernel | Overhead ratio |
-|---|---:|---:|---:|
-| LUT | 711 | 4,002 | 5.6× |
-| FF | 767 | 5,870 | 7.7× |
-| DSP48E2 | 9 | 9 | 1.0× |
-| RAMB18 | 0 | 12 (6 BRAM tiles) | — |
-| WNS at 4.0 ns | +1.606 ns | +1.162 ns | — |
+| Metric | Lab 6 bare HLS | Lab 7 1× RTL (128b) | Lab 7 1× HLS (128b) | **Lab 7 4× RTL (512b)** | **Lab 7 4× HLS (512b)** |
+|---|---:|---:|---:|---:|---:|
+| Throughput (weights/cyc) | 16 | 16 | 16 | **64 (4×)** | **64 (4×)** |
+| LUT | 711 | 1,846 | 4,002 | **5,323** | **8,485** |
+| FF | 767 | 1,460 | 5,870 | **3,747** | **10,994** |
+| DSP48E2 | 9 | 1 | 9 | **4** | **23** |
+| RAMB18 (BRAM tiles) | 0 | 0 | 12 (6) | **0** | **81 (40.5)** |
+| LUTRAM | 0 | 312 | — | **1,292** | — |
+| Post-route WNS @ 4.0 ns | `+1.606 ns` | `+0.770 ns` | `+1.162 ns` | **`+0.624 ns`** | **`+0.900 ns`** |
+| Est. Fmax | 418 MHz | 310 MHz | 352 MHz | **296 MHz** | **323 MHz** |
+
+Notice that **4× RTL (`gemv_w4a8_kernel_4x_rtl`) delivers 4× the throughput of 1× HLS using fewer
+FFs (`3,747` vs. `5,870`), fewer DSPs (`4` vs. `9`), and zero BRAM tiles** — while speaking native
+512-bit AXI4 (`AxSIZE = 6`) so AWS F2 needs no width-conversion bridge.
 
 ### Real Alveo U50 silicon (`akita-fpga-va`, HBM2 + XRT @ 200 MHz, 2026-12-24)
 
@@ -192,6 +226,6 @@ python3 u50/run_on_u50.py --xclbin /data00/scratch/ido/u50_llm/gemv_w4a8_kernel.
     D2H **0.176 ms/tok**, wall **`1.689 ms/tok`** (verified: `2.066 ms/tok`)
   - Thermals post-run: FPGA 64 °C, HBM 59 °C.
 
-*(Note: the new RTL track `gemv_w4a8_kernel_rtl.sv` is verified bit-exact across all 603 calls in
-Verilator with 0 AXI4 protocol errors; its Vivado OOC `run_rtl_impl.sh` and U50 `package_xo`
-hardware build have not yet been run on Vivado/U50.)*
+*(Note: all 1× and 4× RTL and HLS kernels are verified bit-exact across 603 calls in Verilator and
+AMD `xsim`, and closed timing at 250 MHz on KU5P in Vivado/Vitis 2025.2; only the 1× HLS track has
+been deployed onto physical Alveo U50 silicon so far.)*
