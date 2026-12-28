@@ -24,7 +24,7 @@ int main() {
         const int rows = tests[6 * t], kb = tests[6 * t + 1], gb = tests[6 * t + 2];
         const int act_off = tests[6 * t + 3], beat_off = tests[6 * t + 4], y_off = tests[6 * t + 5];
 
-        act_word_t abuf[MAX_KB] = {};
+        act_word_t abuf[MAX_K_BEATS] = {};
         for (int i = 0; i < kb; i++) abuf[i] = act[act_off + i];
         hls::stream<beat_t> w_in("w_in");
         hls::stream<acc_t>  y_out("y_out");

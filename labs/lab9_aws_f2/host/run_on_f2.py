@@ -1,7 +1,7 @@
 """Run the tiny LLM on the real FPGA in an AWS F2 instance.
 
 Prerequisites (see the Lab 9 README): AFI built from cl_llm and loaded into slot 0, aws-fpga SDK
-installed (`source sdk_setup.sh`), and `python3 ../lab5_tinyllm/compile_model.py` run once.
+installed (`source sdk_setup.sh`), and `python3 ../lab5_gemv_coprocessor/compile_model.py` run once.
 
     sudo -E python3 host/run_on_f2.py --prompt "ROMEO:" --n-new 60
 """

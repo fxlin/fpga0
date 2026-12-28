@@ -13,7 +13,7 @@ module tb #(
 );
     `include "params.svh"                     // VEC_* sizes, written by gen_vectors.py
     localparam int P      = VEC_P;
-    localparam int MAX_KB = 16;
+    localparam int MAX_K_BEATS = 16;
 
     // ------------------------------------------------------------------ golden vectors
     logic [31:0]      tests    [VEC_N_TESTS*6];
@@ -29,9 +29,9 @@ module tb #(
 
     // ------------------------------------------------------------------ DUT
     logic                    clk = 1'b0, rst = 1'b1, clear = 1'b0;
-    logic [7:0]              cfg_kb = 8'd1, cfg_gb = 8'd1;
+    logic [7:0]              cfg_k_beats = 8'd1, cfg_g_beats = 8'd1;
     logic                    act_we = 1'b0;
-    logic [$clog2(MAX_KB)-1:0] act_addr = '0;
+    logic [$clog2(MAX_K_BEATS)-1:0] act_addr = '0;
     logic [8*P-1:0]          act_wdata = '0;
     logic                    w_valid = 1'b0, w_ready;
     logic [4*P-1:0]          w_data = '0;
@@ -40,7 +40,7 @@ module tb #(
     logic signed [47:0]      y_data;
 
     always #5 clk = ~clk;
-    gemv_w4a8 #(.P(P), .MAX_KB(MAX_KB), .REG_PROD(REG_PROD)) dut (.*);
+    gemv_w4a8 #(.P(P), .MAX_K_BEATS(MAX_K_BEATS), .REG_PROD(REG_PROD)) dut (.*);
 
     longint cycle = 0;
     always @(posedge clk) cycle <= cycle + 1;
@@ -59,11 +59,11 @@ module tb #(
 
         // configure + load activations (one 8P-bit word per cycle)
         @(negedge clk);
-        clear = 1'b1; cfg_kb = 8'(kb); cfg_gb = 8'(gb);
+        clear = 1'b1; cfg_k_beats = 8'(kb); cfg_g_beats = 8'(gb);
         @(negedge clk);
         clear = 1'b0;
         for (int i = 0; i < kb; i++) begin
-            act_we = 1'b1; act_addr = i[$clog2(MAX_KB)-1:0]; act_wdata = act_mem[act_off + i];
+            act_we = 1'b1; act_addr = i[$clog2(MAX_K_BEATS)-1:0]; act_wdata = act_mem[act_off + i];
             @(negedge clk);
         end
         act_we = 1'b0;

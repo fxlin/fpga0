@@ -2,10 +2,10 @@
 
 // One loop iteration = one weight beat = one clock cycle (PIPELINE II=1).
 // The loop over rows and beats-per-row is written as ONE flat loop with counters, exactly like
-// the RTL's kb_cnt/gb_cnt. A nested loop would restart the pipeline at every row and lose a few
+// the RTL's k_beat_cnt/g_beat_cnt. A nested loop would restart the pipeline at every row and lose a few
 // cycles each time.
 void gemv_w4a8_hls(hls::stream<beat_t>& w_in,
-                   const act_word_t act[MAX_KB],
+                   const act_word_t act[MAX_K_BEATS],
                    hls::stream<acc_t>& y_out,
                    ap_uint<16> rows, ap_uint<8> kb, ap_uint<8> gb) {
 // HLS turns this function into an RTL module, so every argument must become a port. The
@@ -15,7 +15,7 @@ void gemv_w4a8_hls(hls::stream<beat_t>& w_in,
 // built by hand earlier in the course:
 //   axis       -> w_valid/w_ready/w_data of Labs 2-3; read() stalls, backpressure included
 //   ap_memory  -> act_mem's RAM read port (addr/ce/q, 1-cycle synchronous read)
-//   ap_none    -> cfg_kb/cfg_gb: bare wires, so the CALLER must hold them stable while running
+//   ap_none    -> cfg_k_beats/cfg_g_beats: bare wires, so the CALLER must hold them stable while running
 //   ap_ctrl_hs -> Lab 5's start/busy/done control handshake, on the function "call" itself
 // Lab 8 turns the same knob further: mode=m_axi makes an array port a burst-reading AXI4 master.
 #pragma HLS INTERFACE mode=axis port=w_in             // AXI-Stream: TDATA/TVALID/TREADY

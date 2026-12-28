@@ -16,23 +16,29 @@
 //   w beat ─► S1 fetch x[kb] ─► [M: register products] ─► S2 P int4*int8 products + adder tree
 //          ─► S3 group partial sum ─► S4 psum * scale (a DSP multiply) ─► S5 row accumulator ─► y
 //
-// Constraints (checked by the host): G % P == 0, K % G == 0, K <= P * MAX_KB.
+// Execution model (no central FSM): every always_ff block below is an independent bank of
+// flip-flops firing in parallel on every rising clock edge. Stages stay coordinated via two
+// mechanisms: (1) a shared `advance` enable that freezes or shifts all stages in lockstep on
+// downstream stalls, and (2) traveling local flags (`*_valid`, `*_glast`, `*_rlast`) that ride
+// alongside each beat so each stage reacts only to the beat arriving at its input.
+//
+// Constraints (checked by the host): G % P == 0, K % G == 0, K <= P * MAX_K_BEATS.
 module gemv_w4a8 #(
-    parameter int P      = 16,                  // int4 weights per beat (power of two)
-    parameter int MAX_KB = 16,                  // activation buffer depth in beats (>= 2)
-    parameter int ACC_W  = 48,                  // row accumulator width (a DSP48 accumulator is 48)
-    parameter bit REG_PROD = 1                  // register products before the adder tree (Lab 6)
+    parameter int P           = 16,             // int4 weights per beat (power of two)
+    parameter int MAX_K_BEATS = 16,             // activation buffer depth in beats (>= 2)
+    parameter int ACC_W       = 48,             // row accumulator width (a DSP48 accumulator is 48)
+    parameter bit REG_PROD    = 1               // register products before the adder tree (Lab 6)
 ) (
-    input  logic                       clk,
-    input  logic                       rst,
-    input  logic                       clear,       // reset counters/accumulators before a new GEMV
+    input  logic                            clk,
+    input  logic                            rst,
+    input  logic                            clear,       // reset counters/accumulators before a new GEMV
     // configuration: hold stable while a GEMV runs
-    input  logic [7:0]                 cfg_kb,      // K / P  : beats per row
-    input  logic [7:0]                 cfg_gb,      // G / P  : beats per scale group
+    input  logic [7:0]                      cfg_k_beats, // K / P  : beats per row
+    input  logic [7:0]                      cfg_g_beats, // G / P  : beats per scale group
     // activation buffer write port (simple memory-mapped write, no handshake)
     //    fxl: below used to load from SRAM
-    input  logic                       act_we,   // fxl: host controlled, so it decides when writes happen
-    input  logic [$clog2(MAX_KB)-1:0]  act_addr,    // fxl: a 4bit number
+    input  logic                            act_we,      // fxl: host controlled, so it decides when writes happen
+    input  logic [$clog2(MAX_K_BEATS)-1:0]  act_addr,    // fxl: a 4bit number
     input  logic [8*P-1:0]             act_wdata,   // lane p = act_wdata[8p +: 8]
     // weight stream
     input  logic                       w_valid,
@@ -44,7 +50,7 @@ module gemv_w4a8 #(
     input  logic                       y_ready,
     output logic signed [ACC_W-1:0]    y_data
 );
-    localparam int AW   = $clog2(MAX_KB);
+    localparam int AW   = $clog2(MAX_K_BEATS);
     localparam int LOGP = $clog2(P);
     localparam int PW   = 12;                   // int4 * int8 product: |-8 * -128| = 1024 needs 12 bits
     localparam int TW   = PW + LOGP;            // adder-tree output
@@ -57,28 +63,28 @@ module gemv_w4a8 #(
     assign fire    = w_valid && w_ready;
 
     // ------------------------------------------------------------------ activation buffer
-    // Small (K * 8 bits), read every cycle, so it lives in on-chip RAM next to the datapath.
-    logic [8*P-1:0] act_mem [MAX_KB];   // fxl: 16 words of 128 bits each. likely impl as LUT
+    // Small (K * 8 bits), read every cycle, so it lives in on-chip RAM next to the datapath. (distributed RAM in LUT)
+    logic [8*P-1:0] act_mem [MAX_K_BEATS];   // fxl: 16 words of 128 bits each. 
     always_ff @(posedge clk) begin
         if (act_we) act_mem[act_addr] <= act_wdata;  // fxl: host controls act_we
     end
 
     // ------------------------------------------------------------------ position counters
     // Where in the matrix is the beat being accepted right now?
-    logic [7:0] kb_cnt, gb_cnt;                // beat index within row, within group
+    logic [7:0] k_beat_cnt, g_beat_cnt;        // beat index within row, within group
     logic       in_glast, in_rlast;
-    assign in_glast = (gb_cnt == cfg_gb - 8'd1);
-    assign in_rlast = (kb_cnt == cfg_kb - 8'd1);
+    assign in_glast = (g_beat_cnt == cfg_g_beats - 8'd1);
+    assign in_rlast = (k_beat_cnt == cfg_k_beats - 8'd1);
 
     //   fxl:each always_ff is a group of pipeline ff. every signal assigned "<=" become ff
     //   between two ff blocks are comb logic...
     always_ff @(posedge clk) begin
         if (rst || clear) begin
-            kb_cnt <= '0;
-            gb_cnt <= '0;
+            k_beat_cnt <= '0;
+            g_beat_cnt <= '0;
         end else if (fire) begin
-            kb_cnt <= in_rlast ? 8'd0 : kb_cnt + 8'd1;
-            gb_cnt <= in_glast ? 8'd0 : gb_cnt + 8'd1;
+            k_beat_cnt <= in_rlast ? 8'd0 : k_beat_cnt + 8'd1;
+            g_beat_cnt <= in_glast ? 8'd0 : g_beat_cnt + 8'd1;
         end
     end
 
@@ -93,7 +99,7 @@ module gemv_w4a8 #(
         end else if (advance) begin
             s1_valid <= fire;
             s1_w     <= w_data;
-            s1_x     <= act_mem[kb_cnt[AW-1:0]];
+            s1_x     <= act_mem[k_beat_cnt[AW-1:0]];
             s1_scale <= w_scale;
             s1_glast <= in_glast;
             s1_rlast <= in_rlast;

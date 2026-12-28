@@ -26,7 +26,7 @@ module cl_llm_smoke_test();
       #1us;
 
       expect_reg(64'h00, 32'h4C4C_4D31, "ID");
-      expect_reg(64'h24, 32'h090D_1010, "CFG");             // {log2 512, log2 8192, MAX_KB 16, P 16}
+      expect_reg(64'h24, 32'h090D_1010, "CFG");             // {log2 512, log2 8192, MAX_K_BEATS 16, P 16}
 
       // weights: 2 beats of sixteen int4 +1's; the group scale (1) rides on the 2nd beat
       tb.poke_ocl(.addr(64'h30), .data(32'h0));            // W_ADDR = 0

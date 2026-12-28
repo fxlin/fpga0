@@ -27,7 +27,7 @@ int main() {
         const int base = calls[7 * c], beats = calls[7 * c + 1], rows = calls[7 * c + 2];
         const int kb = calls[7 * c + 3], gb = calls[7 * c + 4];
         const int act_off = calls[7 * c + 5], y_off = calls[7 * c + 6];
-        mem_word_t abuf[MAX_KB] = {};
+        mem_word_t abuf[MAX_K_BEATS] = {};
         for (int i = 0; i < kb; i++) abuf[i] = act[act_off + i];
         ap_uint<64> y[MAX_ROWS] = {};
 

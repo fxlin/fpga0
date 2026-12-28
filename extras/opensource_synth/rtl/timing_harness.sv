@@ -32,11 +32,11 @@ module timing_harness #(
 
     logic        y_valid;
     logic [47:0] y_data;
-    gemv_w4a8 #(.P(P), .MAX_KB(16), .REG_PROD(REG_PROD)) u_engine (
+    gemv_w4a8 #(.P(P), .MAX_K_BEATS(16), .REG_PROD(REG_PROD)) u_engine (
         .clk, .rst,
         .clear    (1'b0),
-        .cfg_kb   (8'd16),
-        .cfg_gb   (8'd2),
+        .cfg_k_beats   (8'd16),
+        .cfg_g_beats   (8'd2),
         .act_we   (lfsr[3]),
         .act_addr (lfsr[7:4]),
         .act_wdata,

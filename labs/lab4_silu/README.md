@@ -17,8 +17,9 @@ scale it to 16 parallel lanes by instantiating hardware copies.
 
 With an 8-bit input there are only 256 possible inputs, so `gen_silu_rom.py` precomputes all 256
 answers offline into `silu_rom.hex` (`256 × 16 = 4 Kb`, under a quarter of one 18 Kb Block RAM).
-`silu_lut` performs one registered table lookup per cycle; `silu_bank` stamps out `P=16` copies
-with a `generate-for` loop for 16 parallel lookups per cycle.
+`silu_lut` performs one registered table lookup per cycle (`lut` here means an *algorithmic lookup
+table*, physically stored in Block RAM rather than fabric `LUT6` logic cells); `silu_bank` stamps
+out `P=16` copies with a `generate-for` loop for 16 parallel lookups per cycle.
 
 ## Fixed-point Q formats
 
@@ -36,14 +37,18 @@ Range is `[-8, +7.9375]` in steps of `1/16` (for example, `0x18 = 0001.1000 = 1.
 `-16 = 1111.0000 = -1.0`). The output is `int16` in **Q7.8** (`y_q / 256`), giving wider dynamic
 range and `1/256` resolution.
 
-The hardware never sees the binary point — it operates on plain integers while you track the
-format: adding aligned Q formats preserves the point, and multiplying `Qa.b × Qc.d` produces
-`Q(a+c).(b+d)`. Compared to Lab 3's runtime group scales, a Q format freezes the scale to a
+SystemVerilog has no built-in fixed-point type — hardware operates on plain integers, so **tracking
+and aligning the binary point is entirely the RTL code's responsibility** (unlike Vitis HLS C++
+`ap_fixed<W, I>`, which tracks it for you): adding `Q3.4` to `Q7.8` requires an explicit left shift
+by 4 first (`{x, 4'b0}`), and multiplying `Qa.b × Qc.d` produces `Q(a+c).(b+d)` that you shift
+right (`>>>`) to rescale. Inside `silu_lut`, no shift is needed only because `gen_silu_rom.py`
+bakes the `Q3.4 → Q7.8` conversion into `silu_rom.hex` offline; downstream logic must still treat
+`y_q` as `Q7.8`. Compared to Lab 3's runtime group scales, a Q format freezes the scale to a
 compile-time power of two so rescaling is a free bit shift.
 
 **Range, precision, and memory are one decision.** Choosing Q3.4 fixes the table at 256 entries
 covering `[-8, +8)` (where SiLU curves; outside that range it is nearly linear or zero). The
-measured max error of `0.036` comes almost entirely from **input quantization**, not ROM rounding:
+measured max error of `0.036` comes almost entirely from **input quantization**, not ROM rounding (i.e. ROM output quantization...):
 SiLU's peak slope is ~1.1 (near $x = 2.4$), so rounding the input to a `1/16` grid costs up to
 $1.1 \times \frac{1}{32} \approx 0.034$, versus just `0.002` ($\frac{1}{2}$ LSB) from Q7.8 output
 rounding. Improving accuracy means widening the input index, not the output bits.
@@ -54,9 +59,10 @@ rounding. Improving accuracy means widening the input index, not the output bits
   elaboration; on an FPGA those bits are baked straight into the bitstream.
 - **Block RAM reads are synchronous.** Present an address before one clock edge and read the data
   after the next. Putting the lookup inside `always_ff` is what allows Vivado to infer a hard
-  `RAMB18E2` instead of fabric LUTs (see [docs/02-fpga-memory.md](../../docs/02-fpga-memory.md));
+  `RAMB18E2` instead of fabric LUTs (see [docs/02-fpga-memory.md](../../docs/02-fpga-memory.md)) (fxl: fabric LUT is combinational, async);
   every BRAM read therefore adds 1 cycle of pipeline latency (`out_valid <= in_valid`). You can
   override the tool's choice with `(* rom_style = "block" *)` or `"distributed"`.
+
 - **The signed-index trap.** Indexing `rom[x_q]` with a signed `x_q` turns negative inputs like
   `-1` into an out-of-range index. Using a part-select `rom[x_q[7:0]]` is always unsigned and maps
   the raw two's-complement byte directly (`-1/16` lands at entry `255`) at zero hardware cost.
@@ -70,9 +76,10 @@ instantiation is a physical copy. Lab 2 scaled *within* one module (unrolled `al
 Naively, 16 instances of `silu_lut` should cost 16 `RAMB18E2`s and 16 `out_valid` flip-flops.
 Synthesis actually builds **8 `RAMB18E2`s and 1 flip-flop** via two optimizations:
 
-- **Dual-port packing:** every `RAMB18E2` has two independent read ports, and all 16 ROMs hold
+- **Dual-port packing:** every `RAMB18E2` has two independent read ports (Port A and Port B) that
+  read simultaneously on the same clock edge with zero contention or stalls, and all 16 ROMs hold
   identical contents, so Vivado serves two lanes out of each physical RAM block (`8 × 2 = 16`
-  lookups/cycle).
+  lookups/cycle, no waiting).
 - **Equivalent-register removal:** all 16 `out_valid` registers compute the exact same function of
   the same inputs, so Vivado keeps one flip-flop and shares it.
 
@@ -84,10 +91,10 @@ way to know what was actually built.
 
 | Function | Where in an LLM | Typical FPGA hardware |
 |---|---|---|
-| SiLU / GELU | MLP | LUT like this, or piecewise-linear segments |
-| `exp` | Softmax | LUT on fractional part × shift for integer part (`2^x` split) |
-| `1/√x` | RMSNorm | Small seed LUT + 1–2 Newton-Raphson iterations |
-| `1/x` | Softmax normalization | Seed LUT + Newton-Raphson |
+| SiLU / GELU | MLP | BRAM lookup table like this, or piecewise-linear segments |
+| `exp` | Softmax | Lookup table on fractional part × shift for integer part (`2^x` split) |
+| `1/√x` | RMSNorm | Small seed ROM + 1–2 Newton-Raphson iterations |
+| `1/x` | Softmax normalization | Seed ROM + Newton-Raphson |
 | RoPE `sin`/`cos` | Attention | Precomputed ROM indexed by position × frequency |
 
 ## Code map

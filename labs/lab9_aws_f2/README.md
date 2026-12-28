@@ -17,8 +17,8 @@ coprocessor boundary.
                                        └──────────────────────────────────────────────────────┘
 ```
 
-`llm_accel_axil.sv` adapts Lab 5's `llm_accel.sv` into a synthesizable, host-drivable peripheral
-behind a single 32-bit AXI4-Lite slave:
+`llm_accel_axil.sv` adapts Lab 5's `gemv_coprocessor.sv` into a synthesizable, host-drivable peripheral
+behind a single 32-bit AXI4-Lite slave (see [docs/04-axi.md](../../docs/04-axi.md) for the AXI protocol overview):
 
 - **Host-loaded weight BRAM with synchronous reads:** Lab 5's `$readmemh` weight array works only
   in simulation. Here weights live in on-chip Block RAM written by the host over AXI-Lite and read
@@ -194,7 +194,7 @@ sudo fpga-describe-local-image -S 0 -H
 # copy the repo over, then:
 sudo apt-get update && sudo apt-get install -y python3-numpy unzip
 cd ~/fpga-llm-101
-python3 labs/lab5_tinyllm/compile_model.py
+python3 labs/lab5_gemv_coprocessor/compile_model.py
 sudo -E env PATH=$PATH python3 labs/lab9_aws_f2/host/run_on_f2.py --prompt "ROMEO:" --n-new 60
 sudo -E env PATH=$PATH python3 labs/lab9_aws_f2/host/bench_pcie.py
 ```

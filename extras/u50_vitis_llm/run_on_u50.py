@@ -1,7 +1,7 @@
 """Run the tiny LLM (Lab 8 Vitis HLS W4A8 GEMV DATAFLOW kernel) on a real Alveo U50 via XRT/pyxrt.
 
 Prerequisite: llm_gemv_kernel.xclbin built with build_u50_xclbin.sh and
-`python3 labs/lab5_tinyllm/compile_model.py` run once.
+`python3 labs/lab5_gemv_coprocessor/compile_model.py` run once.
 
     source /opt/xilinx/xrt/setup.sh
     python3 extras/u50_vitis_llm/run_on_u50.py \
@@ -23,7 +23,7 @@ import pyxrt  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-LAB5 = ROOT / "labs" / "lab5_tinyllm"
+LAB5 = ROOT / "labs" / "lab5_gemv_coprocessor"
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(LAB5))
 
@@ -31,7 +31,7 @@ from common.quant import act_words, dequant_output, gemv_w4a8_golden, quantize_a
 from tinyllm import GoldenW4A8Backend, QuantizedModel, TinyLLM, generate, load  # noqa: E402
 
 WMEM_WORDS = 8192
-MAX_KB = 16
+MAX_K_BEATS = 16
 MAX_ROWS = 512
 
 
@@ -123,7 +123,7 @@ def main() -> None:
 
     krnl = pyxrt.kernel(dev, uuid, "llm_gemv_kernel", pyxrt.kernel.shared)
     bo_wmem = pyxrt.bo(dev, len(wbuf), pyxrt.bo.normal, krnl.group_id(0))
-    bo_act = pyxrt.bo(dev, MAX_KB * 16, pyxrt.bo.normal, krnl.group_id(1))
+    bo_act = pyxrt.bo(dev, MAX_K_BEATS * 16, pyxrt.bo.normal, krnl.group_id(1))
     bo_y = pyxrt.bo(dev, MAX_ROWS * 8, pyxrt.bo.normal, krnl.group_id(2))
 
     t0 = time.perf_counter()

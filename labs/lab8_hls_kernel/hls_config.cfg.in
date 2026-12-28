@@ -12,8 +12,8 @@ syn.top=llm_gemv_kernel
 tb.file=@LAB@/tb/tb_llm_kernel.cpp
 tb.cflags=-I@LAB@/../../common/hls_tb
 # Lab 5's trace: weights + every GEMV call of a 67-token generation
-tb.file=@LAB@/../lab5_tinyllm/build/vectors/weights.hex
-tb.file=@LAB@/../lab5_tinyllm/build/vectors/calls.hex
-tb.file=@LAB@/../lab5_tinyllm/build/vectors/act.hex
-tb.file=@LAB@/../lab5_tinyllm/build/vectors/expected.hex
+tb.file=@LAB@/../lab5_gemv_coprocessor/build/vectors/weights.hex
+tb.file=@LAB@/../lab5_gemv_coprocessor/build/vectors/calls.hex
+tb.file=@LAB@/../lab5_gemv_coprocessor/build/vectors/act.hex
+tb.file=@LAB@/../lab5_gemv_coprocessor/build/vectors/expected.hex
 package.output.format=ip_catalog

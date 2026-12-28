@@ -1,13 +1,14 @@
-# Lab 5 · A tiny LLM on your accelerator
+# Lab 5 · GEMV coprocessor (running a tiny LLM)
 
-**Goal:** wrap Lab 3's GEMV engine into a complete decode coprocessor — weight memory, autonomous
-DMA, command interface, result buffer, and cycle counter — and run every linear layer of a real
-(tiny) language model through it bit for bit.
+**Goal:** wrap Lab 3's GEMV engine into a host-driven **GEMV coprocessor** — weight memory,
+autonomous DMA, command interface, result buffer, and cycle counter — and run every linear layer of
+a real (tiny) language model through it bit for bit while the host CPU handles norms, RoPE,
+attention, SiLU, and sampling.
 
 ## Overall design
 
 ```
-            host (testbench, or a CPU + driver)                 llm_accel.sv
+            host (testbench, or a CPU + driver)             gemv_coprocessor.sv
  ┌───────────────────────────────────────────┐      ┌────────────────────────────────────────┐
  │ tinyllm.py: embed, RMSNorm, RoPE,         │ act  │ act buffer ──► GEMV engine ◄── DMA ◄── │
  │   attention + KV cache, softmax, SiLU,    │─────►│              (Lab 3)          weight   │
@@ -23,8 +24,9 @@ by `compile_model.py`. To execute one linear layer, the host:
 
 1. Writes the quantized `int8` activation vector into the engine's activation buffer (`act_we`,
    `act_addr`, `act_wdata`).
-2. Latches a 5-field command (`cmd_base`, `cmd_beats`, `cmd_rows`, `cmd_kb`, `cmd_gb`) and pulses
-   `start`.
+2. Drives the 5-field command (`cmd_base`, `cmd_beats`, `cmd_rows`, `cmd_kb`, `cmd_gb`) and pulses
+   `start` for one cycle — the accelerator captures those fields into internal flip-flops
+   (`rd_ptr`, `beats_left`, `rows_left`, `kb_q`, `gb_q`) for the duration of the run.
 3. Waits for `done` while the DMA streams weight beats autonomously from `wmem` into `u_gemv` and
    collects the `int48` row outputs into the result buffer (`obuf`), timing the run in
    `perf_cycles`.
@@ -39,7 +41,7 @@ Every piece of this lab maps directly onto a real accelerator stack:
 | Quantizer + weight layout + manifest | [`compile_model.py`](compile_model.py) | Compiler |
 | `weights.hex` + `manifest.json` | `build/` | Weights in HBM + compiled program |
 | Host sequence in [`tb/tb_llm.sv`](tb/tb_llm.sv) | — | Runtime / device driver |
-| DMA + command regs + perf counter + `obuf` | [`rtl/llm_accel.sv`](rtl/llm_accel.sv) | Shell + control logic |
+| DMA + command regs + perf counter + `obuf` | [`rtl/gemv_coprocessor.sv`](rtl/gemv_coprocessor.sv) | Shell + control logic |
 | GEMV engine | [`../lab3_gemv/rtl/gemv_w4a8.sv`](../lab3_gemv/rtl/gemv_w4a8.sv) | Compute core |
 
 ## The tiny LLM and pluggable backends
@@ -106,7 +108,7 @@ overhead). Production formats pack scales densely (for example, GGUF `Q4_0` pack
 
 | File | Role |
 |---|---|
-| [`rtl/llm_accel.sv`](rtl/llm_accel.sv) | SoC wrapper: weight memory, DMA, command/status regs, `perf_cycles`, `obuf`, and `u_gemv` |
+| [`rtl/gemv_coprocessor.sv`](rtl/gemv_coprocessor.sv) | GEMV coprocessor wrapper: weight memory, DMA, command/status regs, `perf_cycles`, `obuf`, and `u_gemv` |
 | [`tinyllm.py`](tinyllm.py) | Tiny Llama model in numpy with pluggable `FloatBackend` / `GoldenW4A8Backend` |
 | [`compile_model.py`](compile_model.py) | Quantizes checkpoint weights into `build/weights.hex` and `build/manifest.json` |
 | [`make_trace.py`](make_trace.py) | Runs golden generation and records `calls.hex`, `act.hex`, `expected.hex` |
@@ -125,7 +127,7 @@ PROMPT="JULIET:\n" N_NEW=100 ./run_sim.sh     # replay a different prompt and ge
 python3 test_tinyllm.py                       # optional cocotb + Verilator live co-simulation (~5 s)
 ```
 
-There is no `run_impl.sh` in this lab: `llm_accel.sv` models HBM as an asynchronously read
+There is no `run_impl.sh` in this lab: `gemv_coprocessor.sv` models HBM as an asynchronously read
 `$readmemh` array (`parameter string` also keeps it out of Yosys). Lab 9's `llm_accel_axil.sv`,
 with host-loaded weight BRAM and registered reads, is the designed-for-synthesis version.
 

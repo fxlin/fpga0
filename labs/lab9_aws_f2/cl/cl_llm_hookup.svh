@@ -11,7 +11,7 @@
     llm_rst_q2 <= llm_rst_q1;
   end
 
-  llm_accel_axil #(.P(16), .MAX_KB(16), .WMEM_DEPTH(8192), .OBUF_DEPTH(512)) u_llm_accel (
+  llm_accel_axil #(.P(16), .MAX_K_BEATS(16), .WMEM_DEPTH(8192), .OBUF_DEPTH(512)) u_llm_accel (
     .clk            (clk_main_a0),
     .rst            (llm_rst_q2),
     .s_axil_awaddr  (ocl_cl_awaddr),

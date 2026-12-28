@@ -3,7 +3,7 @@
 1. Compile the model (quantize + lay out weights) -> build/weights.hex, build/manifest.json
 2. Generate text with the bit-exact golden backend, logging each accelerator call:
    which layer, the int8 activation vector, and the exact int48 results.
-3. Write those as hex files the SystemVerilog testbench replays through llm_accel.
+3. Write those as hex files the SystemVerilog testbench replays through gemv_coprocessor.
 
 Because the testbench checks *every* output of *every* call, a passing run proves the hardware
 would have produced the same tokens. That's "trace-driven verification": the standard way to

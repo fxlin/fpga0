@@ -19,7 +19,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-LAB5 = ROOT / "labs" / "lab5_tinyllm"
+LAB5 = ROOT / "labs" / "lab5_gemv_coprocessor"
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(LAB5))
 sys.path.insert(0, str(ROOT / "labs" / "lab9_aws_f2" / "host"))

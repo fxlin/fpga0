@@ -146,7 +146,7 @@ across `2(N−1) = 6` hops. Assuming **~300 GB/s achieved HBM** per U55C and **0
 
 ## 6. Reference systems (single-card vs. multi-card)
 
-The two LLM papers cited in [04-next-steps.md](04-next-steps.md) — **FlightLLM** (FPGA '24) and
+The two LLM papers cited in [99-next-steps.md](99-next-steps.md) — **FlightLLM** (FPGA '24) and
 **FlexLLM** (2026) — are both **single-card** architectures (Alveo U280, with simulated/projected
 Versal numbers). Real multi-FPGA systems and collective libraries:
 

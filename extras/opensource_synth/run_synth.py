@@ -39,7 +39,7 @@ def yosys_xilinx(P: int, nodsp: bool = False) -> dict:
     script = BUILD / f"xcup_{tag}.ys"
     script.write_text(f"""
 read_verilog -sv {ENGINE}
-chparam -set P {P} -set MAX_KB 16 gemv_w4a8
+chparam -set P {P} -set MAX_K_BEATS 16 gemv_w4a8
 synth_xilinx -family xcup -top gemv_w4a8 -flatten {'-nodsp' if nodsp else ''}
 tee -q -o build/xcup_{tag}_stat.json stat -json
 """)

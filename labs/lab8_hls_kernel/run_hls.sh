@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 LAB=$(pwd)
 PART=${PART:-xcu55c-fsvh2892-2L-e}
 STEP=${1:-all}
-( cd ../lab5_tinyllm && python3 make_trace.py > /dev/null )
+( cd ../lab5_gemv_coprocessor && python3 make_trace.py > /dev/null )
 mkdir -p build
 sed -e "s#@PART@#$PART#" -e "s#@LAB@#$LAB#g" hls_config.cfg.in > build/hls_config.cfg
 CFG=build/hls_config.cfg

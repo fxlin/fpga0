@@ -14,9 +14,9 @@ single function. Every hand-written RTL concept has a direct HLS counterpart:
 | Pipeline stages `S1`–`S5`, 1 beat/cycle | `#pragma HLS PIPELINE II=1` on `BEATS` loop | Auto-scheduled pipeline stages (csynth picks the depth) |
 | `P` multipliers + balanced adder tree | `for (p = 0; p < P; p++)` + `#pragma HLS UNROLL` | `P` parallel multipliers + reduction tree |
 | `w_valid`/`w_ready`, `y_valid`/`y_ready` | `hls::stream` + `INTERFACE mode=axis` | AXI4-Stream (`TDATA`/`TVALID`/`TREADY`) |
-| `act_mem` RAM read port | `act[MAX_KB]` + `INTERFACE mode=ap_memory` | Synchronous RAM port (`addr`/`ce`/`q`) |
-| `kb_cnt`, `gb_cnt` counters | `b`, `g` loop variables | Flat beat-by-beat position tracking |
-| `cfg_kb`, `cfg_gb` inputs | Scalar arguments (`INTERFACE mode=ap_none`) | Plain input wires held stable during a call |
+| `act_mem` RAM read port | `act[MAX_K_BEATS]` + `INTERFACE mode=ap_memory` | Synchronous RAM port (`addr`/`ce`/`q`) |
+| `k_beat_cnt`, `g_beat_cnt` counters | `b`, `g` loop variables | Flat beat-by-beat position tracking |
+| `cfg_k_beats`, `cfg_g_beats` inputs | Scalar arguments (`INTERFACE mode=ap_none`) | Plain input wires held stable during a call |
 | `start`/`busy`/`done` control | `INTERFACE mode=ap_ctrl_hs port=return` | Block-level `ap_start`/`ap_done`/`ap_idle`/`ap_ready` |
 
 The `#pragma HLS INTERFACE` lines define the module's pins and bus protocols; the loop body defines
@@ -49,7 +49,7 @@ stage ran:
   drains completely at the end of every row before the next row can begin. On our tiny LLM's short
   rows (`kb = 4` beats) with a 9-cycle pipeline depth, draining per row would more than halve
   throughput. Writing one flat `rows * kb` loop with explicit `b` and `g` counters matches Lab 3's
-  `kb_cnt`/`gb_cnt` and keeps the pipeline full across row boundaries.
+  `k_beat_cnt`/`g_beat_cnt` and keeps the pipeline full across row boundaries.
 - **Initiation interval (`II`) and loop-carried dependencies.** `II = 1` means a new beat enters
   the pipeline every clock cycle. Both `psum` and `acc` are read and updated on every iteration
   (loop-carried dependencies), yet `II = 1` succeeds because each cycle's recurrence is a single

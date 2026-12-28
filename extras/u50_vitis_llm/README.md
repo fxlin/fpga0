@@ -18,7 +18,7 @@ Runs Lab 8's Vitis HLS W4A8 GEMV DATAFLOW kernel (`llm_gemv_kernel`) on a real *
 /data00/scratch/ido/fpga0/extras/u50_vitis_llm/build_u50_xclbin.sh
 source /opt/xilinx/xrt/setup.sh
 cd /data00/scratch/ido/fpga0
-python3 labs/lab5_tinyllm/compile_model.py
+python3 labs/lab5_gemv_coprocessor/compile_model.py
 python3 extras/u50_vitis_llm/run_on_u50.py --prompt "ROMEO:" --n-new 60
 python3 extras/u50_vitis_llm/run_on_u50.py --prompt "ROMEO:" --n-new 60 --no-verify
 ```

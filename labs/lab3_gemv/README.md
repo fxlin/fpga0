@@ -33,7 +33,7 @@ G: group size, e.g 32 to 128
 One **beat** on the weight stream is 80 bits wide at `P=16`: 16 packed `int4` weights (lane 0 in
 the LSBs) plus a 16-bit group scale mantissa `w_scale` that is meaningful on the final beat of each
 group (fxl: an educational simplification; production fpga would use a separate scale stream). 
-A matrix row of `K=256` weights spans `cfg_kb = K/P = 16` beats, divided into scale groups of `cfg_gb = G/P` beats.
+A matrix row of `K=256` weights spans `cfg_k_beats = K/P = 16` beats, divided into scale groups of `cfg_g_beats = G/P` beats.
 
 The datapath has 5 pipeline stages (6 when `REG_PROD=1` inserts the optional product register `[M]`
 between the multipliers and the adder tree, analyzed in Lab 6) and uses the same global-stall
@@ -64,7 +64,7 @@ HLS, and host software:
 
 - **Weights stream, activations stay.** At batch 1, each weight is read once per token and
   discarded, so weights stream continuously through `w_data`. The activation vector `x` is reused
-  by every matrix row, so the host loads it once into a small on-chip RAM (`act_mem`: `MAX_KB`
+  by every matrix row, so the host loads it once into a small on-chip RAM (`act_mem`: `MAX_K_BEATS`
   words of `8P` bits) via a simple memory-mapped write port (`act_we`, `act_addr`, `act_wdata` —
   no handshake, because a RAM can always accept a write; the contract is "load all of `x`, then
   stream weights"). For a `256 × 256` GEMV (meaning weights in (256,256), x in (256)), `act_mem` is written in 16 cycles and read 256 times
@@ -77,8 +77,8 @@ HLS, and host software:
 the word size suits read as well. in each beat, the gemv engine reads P*8b out of act_mem (which will be consumed in this beat)
 
 - **Position counters and traveling flags (no central FSM).** There is no `state` register and no
-  `case` statement. Two counters (`kb_cnt` within a row, `gb_cnt` within a group) derive `in_glast`
-  and `in_rlast` on each accepted beat and address `act_mem[kb_cnt]`. From `S1` onward, those flags
+  `case` statement. Two counters (`k_beat_cnt` within a row, `g_beat_cnt` within a group) derive `in_glast`
+  and `in_rlast` on each accepted beat and address `act_mem[k_beat_cnt]`. From `S1` onward, those flags
   ride down the pipeline next to the data they describe (`s1_glast`, `m_glast`, `s2_glast`, …), so
   each `always_ff` stage acts purely on the beat arriving at its input — even with several beats in
   flight and arbitrary stalls.
@@ -140,8 +140,13 @@ TEST PASSED
 4,096 beats finish in 4,101 cycles (1 beat/cycle plus 5 cycles of pipeline drain): in a
 bandwidth-bound workload, the engine never lets the weight stream wait.
 
-Measured out-of-context implementation on the KU5P at a 4.0 ns / 250 MHz target (Vivado 2025.2,
-`REG_PROD=1`):
+Measured **out-of-context (OOC)** implementation on the KU5P at a 4.0 ns / 250 MHz target
+(Vivado 2025.2, `REG_PROD=1`). OOC is purely **static analysis** (no bitstream, no host execution,
+no input vectors): Vivado synthesizes, places, and routes `gemv_w4a8` standalone — without binding
+its ~270 ports to physical I/O pins or a PCIe/HBM shell — then runs **Static Timing Analysis (STA)**
+to sum worst-case gate + wire delays across every register-to-register path (`WNS`/`Fmax`) and
+report internal LUT/FF/DSP counts in ~1 minute (actual data runs in simulation above, or on-board
+once wrapped in a shell in Lab 9):
 
 | Lanes (`P`) | LUT | FF | DSP48E2 | WNS | Fmax est. |
 |---:|---:|---:|---:|---:|---:|

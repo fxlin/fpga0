@@ -11,7 +11,7 @@
 #include <hls_stream.h>
 
 constexpr int P      = 16;
-constexpr int MAX_KB = 16;
+constexpr int MAX_K_BEATS = 16;
 constexpr int WMEM_WORDS = 8192;   // weight beats in memory (Lab 5's model uses 6,916)
 constexpr int MAX_ROWS   = 512;
 

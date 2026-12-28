@@ -36,7 +36,7 @@ CLK_NS = 10
 
 
 class Accelerator:
-    """Host-side driver for llm_accel.sv."""
+    """Host-side driver for gemv_coprocessor.sv."""
 
     def __init__(self, dut, manifest):
         self.dut, self.man = dut, manifest
@@ -138,8 +138,8 @@ def test_tinyllm_runner():
     from compile_model import compile_model
     man = compile_model()                       # the "compiler" runs before the hardware sim
     wmem = f'"{HERE / "build" / "weights.hex"}"'  # string parameters are passed to the simulator quoted
-    run(lab_dir=HERE, toplevel="llm_accel",
-        sources=["../lab3_gemv/rtl/gemv_w4a8.sv", "rtl/llm_accel.sv"],
+    run(lab_dir=HERE, toplevel="gemv_coprocessor",
+        sources=["../lab3_gemv/rtl/gemv_w4a8.sv", "rtl/gemv_coprocessor.sv"],
         test_module="test_tinyllm",
         parameters={"P": man["P"], "WMEM_FILE": wmem})
 

@@ -8,7 +8,7 @@ status, and known gotchas.
 Put all cross-lab documentation, operational guides, and investigation reports in `docs/` — never
 at the repository root:
 
-- **Curriculum & standalone tutorials** (`NN-*.md` such as `00-fpga-concepts.md`–`04-next-steps.md`):
+- **Curriculum & standalone tutorials** (`NN-*.md` such as `00-fpga-concepts.md`–`99-next-steps.md`):
   cross-lab conceptual background and reference math.
 - **Playbooks** (`PLAYBOOK-*.md`, plus supporting config artifacts such as `docs/aws/`): toolchain
   setup, AWS provisioning/teardown, and hardware buying guides.

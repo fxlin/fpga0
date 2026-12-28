@@ -17,7 +17,7 @@ from common.quant import (act_words, dequant_output, gemv_w4a8_golden, quantize_
                           quantize_w4_grouped, weight_beats)
 
 P = int(os.getenv("LANES", "16"))
-MAX_KB = 16
+MAX_K_BEATS = 16
 
 
 async def reset(dut):
@@ -29,8 +29,8 @@ async def reset(dut):
     dut.act_wdata.value = 0
     dut.w_data.value = 0
     dut.w_scale.value = 0
-    dut.cfg_kb.value = 1
-    dut.cfg_gb.value = 1
+    dut.cfg_k_beats.value = 1
+    dut.cfg_g_beats.value = 1
     await ClockCycles(dut.clk, 3)
     dut.rst.value = 0
 
@@ -39,8 +39,8 @@ async def load_job(dut, xq, K, G):
     """Configure the engine and write the activation vector into its buffer (one word per cycle)."""
     await RisingEdge(dut.clk)
     dut.clear.value = 1
-    dut.cfg_kb.value = K // P
-    dut.cfg_gb.value = G // P
+    dut.cfg_k_beats.value = K // P
+    dut.cfg_g_beats.value = G // P
     await RisingEdge(dut.clk)
     dut.clear.value = 0
     for addr, word in enumerate(act_words(xq, P)):    # fxl: load x to the engine's act buffer
@@ -136,7 +136,7 @@ def test_gemv_runner():
     from common.sim import run
     for reg_prod in (1, 0):                     # both pipeline variants must be bit-exact
         run(lab_dir=Path(__file__).resolve().parent, toplevel="gemv_w4a8", sources=["rtl/gemv_w4a8.sv"],
-            test_module="test_gemv", parameters={"P": P, "MAX_KB": MAX_KB, "REG_PROD": reg_prod},
+            test_module="test_gemv", parameters={"P": P, "MAX_K_BEATS": MAX_K_BEATS, "REG_PROD": reg_prod},
             extra_env={"LANES": str(P)}, build_tag=f"regprod{reg_prod}")
 
 

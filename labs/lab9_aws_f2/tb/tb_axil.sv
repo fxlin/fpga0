@@ -5,7 +5,7 @@
 module tb #(
     parameter int N_RUN = 0                      // GEMV calls to replay; 0 = all
 );
-    `include "params.svh"                        // from labs/lab5_tinyllm/make_trace.py
+    `include "params.svh"                        // from labs/lab5_gemv_coprocessor/make_trace.py
     localparam int P = VEC_P;
 
     // ------------------------------------------------------------------ vectors
@@ -14,10 +14,10 @@ module tb #(
     logic [8*P-1:0]    act_mem [VEC_N_ACT];
     logic [47:0]       y_mem   [VEC_N_Y];
     initial begin
-        $readmemh("../lab5_tinyllm/build/vectors/weights.hex",  weights);
-        $readmemh("../lab5_tinyllm/build/vectors/calls.hex",    calls);
-        $readmemh("../lab5_tinyllm/build/vectors/act.hex",      act_mem);
-        $readmemh("../lab5_tinyllm/build/vectors/expected.hex", y_mem);
+        $readmemh("../lab5_gemv_coprocessor/build/vectors/weights.hex",  weights);
+        $readmemh("../lab5_gemv_coprocessor/build/vectors/calls.hex",    calls);
+        $readmemh("../lab5_gemv_coprocessor/build/vectors/act.hex",      act_mem);
+        $readmemh("../lab5_gemv_coprocessor/build/vectors/expected.hex", y_mem);
     end
 
     // ------------------------------------------------------------------ DUT

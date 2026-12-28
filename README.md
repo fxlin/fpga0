@@ -11,7 +11,7 @@ Part A · RTL in Vivado
   Lab 2  dot product      P lanes, adder trees, pipelines, valid/ready streaming + backpressure
   Lab 3  W4A8 GEMV        the LLM decode workhorse: int4 weights, group scales, 48-bit accumulators
   Lab 4  SiLU LUT         nonlinear functions as ROMs, fixed point, block RAM
-  Lab 5  tiny LLM SoC     DMA + command interface; replay all 603 GEMVs of a 67-token generation
+  Lab 5  GEMV coprocessor DMA + command interface; replay all 603 GEMVs of a 67-token generation
   Lab 6  timing closure   reading Vivado timing reports, pipelining for Fmax, resource scaling
 Part B · HLS in Vitis
   Lab 7  GEMV in HLS      same engine in ~60 lines of C++: csim, csynth, co-sim, compare with RTL
@@ -119,7 +119,9 @@ into 0 or 1.
    the test catch it is the fastest way to learn.
 4. [docs/02-fpga-memory.md](docs/02-fpga-memory.md): the chip's memory blocks, alongside Lab 4
 5. [docs/03-llm-on-fpga-math.md](docs/03-llm-on-fpga-math.md): scaling the labs to real models and devices
-6. [docs/04-next-steps.md](docs/04-next-steps.md): where to go after the course
+6. [docs/04-axi.md](docs/04-axi.md): the AXI on-chip bus (AXI4, AXI4-Lite, AXI4-Stream), before Labs 8–9
+7. [docs/05-hbm.md](docs/05-hbm.md): accessing HBM from an FPGA (U55C / AWS F2 and Alveo V80)
+8. [docs/99-next-steps.md](docs/99-next-steps.md): where to go after the course
 
 Playbooks & findings:
 - Playbooks: [setup AMD tools](docs/PLAYBOOK-setup-amd-tools.md) · [AWS setup](docs/PLAYBOOK-aws-setup.md) · [buying hardware](docs/PLAYBOOK-buying-hardware.md)
@@ -132,7 +134,7 @@ Playbooks & findings:
 | [2](labs/lab2_dot/README.md) | lanes, adder trees, pipelining, valid/ready | random-stall testbenches | 2 h |
 | [3](labs/lab3_gemv/README.md) | streaming datapath, multi-stage pipeline | golden-vector testbenches | 2 h |
 | [4](labs/lab4_silu/README.md) | ROM/BRAM, fixed point | `$readmemh` in synthesis, RAM inference | 1 h |
-| [5](labs/lab5_tinyllm/README.md) | SoC: DMA, commands, perf counters | trace-driven verification | 2 h |
+| [5](labs/lab5_gemv_coprocessor/README.md) | GEMV coprocessor: DMA, commands, perf counters | trace-driven verification | 2 h |
 | [6](labs/lab6_timing/README.md) | critical paths, Fmax, scaling | timing reports, WNS, sweeps | 2 h |
 | [7](labs/lab7_hls_gemv/README.md) | same engine, higher level | Vitis HLS: csim, csynth, II, co-sim | 2 h |
 | [8](labs/lab8_hls_kernel/README.md) | memory-mapped accelerators | m_axi, s_axilite, DATAFLOW, IP export | 2 h |
@@ -150,7 +152,7 @@ common/hls_csim_shim/    AMD's open-source ap_int headers + hls::stream stand-in
 docs/aws/                IAM policy for the instances' role (used in PLAYBOOK-aws-setup.md)
 CLAUDE.md                context for Claude Code: commands, numerics contract, verification status
 labs/labN_*/rtl, tb/     hardware and its SystemVerilog testbench
-labs/lab5_tinyllm/       the model (numpy), "compiler", trace generator, training script (JAX)
+labs/lab5_gemv_coprocessor/  GEMV coprocessor + tiny LLM (numpy), "compiler", trace generator, JAX training script
 labs/lab9_aws_f2/        AXI-Lite accelerator, F2 CL integration, Python host driver
 extras/opensource_synth/ the Yosys + nextpnr synthesis lab from the first version of this course
 ```

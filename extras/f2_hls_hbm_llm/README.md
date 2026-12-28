@@ -51,7 +51,7 @@ cd ../../build/scripts && ./aws_build_dcp_from_cl.py -c cl_dram_hbm_dma --mode x
 sudo fpga-load-local-image -S 0 -I agfi-02a56e2a548e5a798
 sudo fpga-describe-local-image -S 0 -R -H
 sudo "$AWS_FPGA_REPO_DIR/developer_resources/runtime_ami_builder/scripts/install_xdma_driver.sh" -d 0xf001
-python3 labs/lab5_tinyllm/compile_model.py
+python3 labs/lab5_gemv_coprocessor/compile_model.py
 sudo -E env PATH=$PATH python3 extras/f2_hls_hbm_llm/host/run_on_f2_hbm.py --prompt "ROMEO:" --n-new 60
 sudo -E env PATH=$PATH python3 extras/f2_hls_hbm_llm/host/run_on_f2_hbm.py --prompt "ROMEO:" --n-new 60 --no-verify
 ```

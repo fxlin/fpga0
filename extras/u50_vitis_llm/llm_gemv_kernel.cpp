@@ -5,7 +5,7 @@
 #include <hls_stream.h>
 
 static constexpr int P = 16;
-static constexpr int MAX_KB = 16;
+static constexpr int MAX_K_BEATS = 16;
 
 typedef ap_uint<128>        mem_word_t;   // 16 bytes per weight beat (80 bits used) or 16x int8 acts
 typedef ap_uint<16 + 4 * P> beat_t;       // {scale[15:0], 16 x int4}
@@ -13,7 +13,7 @@ typedef ap_uint<8 * P>      act_word_t;
 typedef ap_int<48>          acc_t;
 
 // ---------------------------------------------------------------- process 1: activations -> BRAM
-static void load_act(const mem_word_t* act, act_word_t buf[MAX_KB], int kb) {
+static void load_act(const mem_word_t* act, act_word_t buf[MAX_K_BEATS], int kb) {
 LOAD_ACT:
     for (int i = 0; i < kb; i++) {
 #pragma HLS PIPELINE II=1
@@ -33,7 +33,7 @@ READ_W:
 }
 
 // ---------------------------------------------------------------- process 3: Lab 7/8 W4A8 datapath
-static void compute(hls::stream<beat_t>& w_in, const act_word_t act[MAX_KB],
+static void compute(hls::stream<beat_t>& w_in, const act_word_t act[MAX_K_BEATS],
                     hls::stream<acc_t>& y_out, int rows, int kb, int gb) {
     acc_t      acc  = 0;
     ap_int<24> psum = 0;
@@ -95,7 +95,7 @@ extern "C" void llm_gemv_kernel(const mem_word_t* wmem, const mem_word_t* act, a
 #pragma HLS INTERFACE mode=s_axilite port=return
 
 #pragma HLS DATAFLOW
-    act_word_t act_buf[MAX_KB];
+    act_word_t act_buf[MAX_K_BEATS];
     hls::stream<beat_t> w_stream("w_stream");
     hls::stream<acc_t>  y_stream("y_stream");
 #pragma HLS STREAM variable=w_stream depth=64

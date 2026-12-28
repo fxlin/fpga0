@@ -125,7 +125,7 @@ async def generate_through_registers(dut):
 
 def test_driver_runner():
     from common.sim import run
-    sys.path.insert(0, str(HERE.parent / "lab5_tinyllm"))
+    sys.path.insert(0, str(HERE.parent / "lab5_gemv_coprocessor"))
     from compile_model import compile_model
     compile_model()
     run(lab_dir=HERE, toplevel="llm_accel_axil",

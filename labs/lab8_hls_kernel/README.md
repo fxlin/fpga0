@@ -1,9 +1,14 @@
 # Lab 8 · A deployable HLS kernel: AXI interfaces and DATAFLOW
 
-**Goal:** turn Lab 7's bare datapath into a standalone memory-mapped accelerator kernel that
+**Goal:** turn Lab 7's bare datapath into a standalone memory-mapped accelerator **kernel** that
 fetches its own weights and activations over AXI4 bursts, takes commands over AXI4-Lite, and
 overlaps memory transfers with compute via `DATAFLOW` — then replay the entire 603-call tiny-LLM
 trace through it.
+
+"kernel": for fpga, a **kernel** is a self-contained, host-invocable hardware function packaged behind standardized bus
+interfaces so a host runtime (such as Xilinx Runtime (`XRT`) on Alveo or a PCIe memory-mapped I/O
+(`MMIO`) driver on AWS F2) can launch it like a function call without knowing its internal wiring.
+
 
 ## Overall design
 
@@ -19,44 +24,20 @@ region: `load_act` copies the activation vector from DRAM into on-chip RAM, `rea
 burst-reads weight beats from `gmem0` into a FIFO, `compute` runs Lab 7's `II=1` GEMV datapath,
 and `write_y` writes the `int48` results (sign-extended to 64 bits) back to `gmem1`.
 
-## AXI in one page
+## AXI interfaces in this kernel
 
-**AXI** (ARM's AMBA family) is the on-chip bus spoken by HLS kernels, Vivado IP, DDR/HBM memory
-controllers, and the AWS F2 shell. A **master** initiates transactions; a **slave** responds. You
-have now met all three variants:
+For the general AXI protocol reference (AXI4 vs. AXI4-Lite vs. AXI4-Stream, the five `valid`/`ready`
+channels, `INCR` bursts, the 4 KB boundary rule, and outstanding transactions), see
+**[docs/04-axi.md](../../docs/04-axi.md)**.
 
-| Variant | What it moves | Channels | Where it appears |
-|---|---|---|---|
-| **AXI4** ("full") | Memory-mapped bursts | 5: `AR`/`R` (read addr/data), `AW`/`W`/`B` (write addr/data/resp) | This kernel's `m_axi` ports (`gmem0`, `gmem1`) |
-| **AXI4-Lite** | Single 32/64-bit register accesses, no bursts | Same 5 channels, burst length fixed at 1 | This kernel's `s_axi_control`; Lab 9's `llm_accel_axil` |
-| **AXI4-Stream** | Addressless point-to-point stream | `TDATA`/`TVALID`/`TREADY` (+ `TLAST`) | Lab 7's `w_in`/`y_out`; every stream since Lab 2 |
-
-- **It is `valid`/`ready` all the way down.** Each of the five channels is an independent
-  handshaked stream (Lab 2's protocol, five times over). An AXI4 read pushes one address beat on
-  `AR` and receives up to 256 data beats on `R`; a write sends one `AW` beat, the `W` data beats,
-  and receives one completion beat on `B`. AXI-Lite fixes burst length to 1 — cheap to build, slow
-  for bulk data.
-- **Bursts amortize address and DRAM overhead.** One `AR` beat obligates an entire sequence of `R`
-  beats:
-
-  ```text
-  AR (master → slave), 1 beat  : ARADDR=0x4000  ARLEN=63  ARSIZE=16B  ARBURST=INCR
-  R  (slave → master), 64 beats: RDATA ×63, then RDATA + RLAST
-  ```
-
-  Only the starting address crosses the bus; the slave computes beat `i`'s address as
-  `ARADDR + i · ARSIZE` (`INCR` for consecutive memory, `FIXED` for a FIFO register, `WRAP` for
-  cache-line fills). A burst may not cross a 4 KB boundary (`64 × 16 B = 1 KB` here). Because
-  `read_weights` loops over consecutive indices, HLS proves `INCR` and emits 64-beat bursts
-  (`max_read_burst_length=64`). Note the three address levels: `base` is a software beat index,
-  combined with the buffer's AXI-Lite base address into a byte address, then split into legal
-  burst `ARADDR`s by the generated `m_axi` adapter.
-- **Outstanding transactions hide DRAM latency.** `num_read_outstanding=16` lets the master issue
-  up to 16 burst addresses before the first burst's data returns (`16 × 64 = 1,024` beats in
-  flight), keeping the `R` channel saturated across hundreds of nanoseconds of DRAM/HBM latency.
-- **One flat address space.** Every slave (DRAM controllers, kernel register files) owns a window
-  of one byte-addressable map routed by an interconnect crossbar. "Invoking a kernel" is literally
-  writing to its AXI-Lite address window.
+How those primitives map onto `llm_gemv_kernel`:
+- **`s_axi_control` (AXI4-Lite slave):** exposes the scalar arguments (`base`, `beats`, `rows`,
+  `kb`, `gb`), the 64-bit base pointers for `wmem`/`act`/`y`, and `ap_start`/`ap_done`.
+- **`gmem0` & `gmem1` (AXI4 masters, `m_axi`):** because `read_weights` loops over consecutive
+  indices (`wmem[base + i]`), `csynth` proves `INCR` bursts and emits 64-beat bursts
+  (`max_read_burst_length=64`, `64 × 16 B = 1 KB < 4 KB`) with up to 16 outstanding reads
+  (`num_read_outstanding=16` → `1,024` beats in flight) to keep the `R` channel saturated across
+  DRAM/HBM latency. `act` and `y` share `gmem1`.
 
 ## Interface synthesis and DATAFLOW concurrency
 
@@ -78,7 +59,7 @@ an independent FSM per function, synchronized only through the channels between 
 - **`hls::stream` (`w_stream`, `y_stream`)** becomes a real hardware FIFO (`depth=64` gives
   `read_weights` enough elasticity to run ahead and absorb DRAM burst jitter) with per-beat
   `valid`/`ready` backpressure.
-- **`act_buf[MAX_KB]`** is read randomly on every row, so it becomes a **ping-pong (PIPO)
+- **`act_buf[MAX_K_BEATS]`** is read randomly on every row, so it becomes a **ping-pong (PIPO)
   buffer**: two physical copies swapped via full/empty flags so `load_act` for call `N+1` can fill
   one bank while `compute` for call `N` reads the other (when starts are overlapped).
 

@@ -1,7 +1,7 @@
 #include "llm_kernel.h"
 
 // ---------------------------------------------------------------- process 1: activations -> BRAM
-static void load_act(const mem_word_t* act, act_word_t buf[MAX_KB], int kb) {
+static void load_act(const mem_word_t* act, act_word_t buf[MAX_K_BEATS], int kb) {
 LOAD_ACT:
     for (int i = 0; i < kb; i++) {
 #pragma HLS PIPELINE II=1
@@ -23,7 +23,7 @@ READ_W:
 }
 
 // ---------------------------------------------------------------- process 3: the Lab 7 datapath
-static void compute(hls::stream<beat_t>& w_in, const act_word_t act[MAX_KB],
+static void compute(hls::stream<beat_t>& w_in, const act_word_t act[MAX_K_BEATS],
                     hls::stream<acc_t>& y_out, int rows, int kb, int gb) {
     acc_t      acc  = 0;
     ap_int<24> psum = 0;
@@ -104,7 +104,7 @@ void llm_gemv_kernel(const mem_word_t* wmem, const mem_word_t* act, ap_uint<64>*
 // None of that control exists in this file: the per-process start/done wiring, act_buf's
 // full/empty flags and the start-token FIFO are generated, visible only in build/.../syn/verilog.
 #pragma HLS DATAFLOW
-    act_word_t act_buf[MAX_KB];
+    act_word_t act_buf[MAX_K_BEATS];
     hls::stream<beat_t> w_stream("w_stream");       // fifo channel
     hls::stream<acc_t>  y_stream("y_stream");
 #pragma HLS STREAM variable=w_stream depth=64

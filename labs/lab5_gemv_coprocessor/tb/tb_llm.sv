@@ -1,4 +1,4 @@
-// Lab 5 testbench: replay the tiny LLM's GEMV trace through the llm_accel SoC.
+// Lab 5 testbench: replay the tiny LLM's GEMV trace through the gemv_coprocessor SoC.
 //
 // The testbench plays the role of the host CPU + driver. For each recorded call it:
 //   1. writes the int8 activation vector into the accelerator (one 128-bit word per cycle)
@@ -9,7 +9,7 @@
 
 module tb;
     `include "params.svh"                     // VEC_* sizes, written by make_trace.py
-    localparam int P = VEC_P, MAX_KB = 16, OBUF_DEPTH = 512;
+    localparam int P = VEC_P, MAX_K_BEATS = 16, OBUF_DEPTH = 512;
 
     logic [31:0]  calls    [VEC_N_CALLS*7];
     logic [8*P-1:0] act_mem [VEC_N_ACT];
@@ -26,13 +26,13 @@ module tb;
     logic                          busy, done;   // busy is unused here; Lab 9's driver polls it
     logic [31:0]                   perf_cycles;
     logic                          act_we = 1'b0;
-    logic [$clog2(MAX_KB)-1:0]     act_addr = '0;
+    logic [$clog2(MAX_K_BEATS)-1:0]     act_addr = '0;
     logic [8*P-1:0]                act_wdata = '0;
     logic [$clog2(OBUF_DEPTH)-1:0] rd_addr = '0;
     logic signed [47:0]            rd_data;
 
     always #5 clk = ~clk;
-    llm_accel #(.P(P), .MAX_KB(MAX_KB), .OBUF_DEPTH(OBUF_DEPTH), .WMEM_FILE("build/weights.hex")) dut (.*);
+    gemv_coprocessor #(.P(P), .MAX_K_BEATS(MAX_K_BEATS), .OBUF_DEPTH(OBUF_DEPTH), .WMEM_FILE("build/weights.hex")) dut (.*);
 
     longint cycle = 0;
     always @(posedge clk) cycle <= cycle + 1;
@@ -52,7 +52,7 @@ module tb;
             // 1. activations
             for (int i = 0; i < kb; i++) begin
                 @(negedge clk);
-                act_we = 1'b1; act_addr = i[$clog2(MAX_KB)-1:0]; act_wdata = act_mem[act_off + i];
+                act_we = 1'b1; act_addr = i[$clog2(MAX_K_BEATS)-1:0]; act_wdata = act_mem[act_off + i];
             end
             // 2. command
             @(negedge clk);

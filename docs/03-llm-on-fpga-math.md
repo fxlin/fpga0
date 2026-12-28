@@ -111,4 +111,4 @@ replaces each simplification:
 | Scale field attached to every beat | Dense block formats (≈ 4.5 bits/weight), optional mixed precision or sparsity |
 | Single card | Multi-card **tensor parallelism** over **QSFP** links |
 
-Next: [04-next-steps.md](04-next-steps.md).
+Next: [04-axi.md](04-axi.md).

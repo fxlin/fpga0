@@ -1,4 +1,4 @@
-// Lab 5: a tiny "LLM coprocessor" SoC built around the Lab 3 GEMV engine.
+// Lab 5: a host-driven GEMV coprocessor built around the Lab 3 W4A8 GEMV engine.
 //
 //            host (cocotb = the CPU + driver)
 //              │ act writes        │ command (base, beats, rows, kb, gb) + start
@@ -19,9 +19,9 @@
 // is HBM behind AXI (with latency and bursts), and the host link is PCIe DMA. Here they are
 // idealised so the sim stays simple and fast.
 
-module llm_accel #(
+module gemv_coprocessor #(
     parameter int    P          = 16,
-    parameter int    MAX_KB     = 16,
+    parameter int    MAX_K_BEATS     = 16,
     parameter int    WMEM_DEPTH = 8192,               // weight beats
     parameter int    OBUF_DEPTH = 512,                // max rows per GEMV
     parameter string WMEM_FILE  = "weights.hex"       // written by compile_model.py
@@ -40,7 +40,7 @@ module llm_accel #(
     output logic [31:0]                    perf_cycles,  // cycles the last GEMV took (a perf counter)
     // activation buffer write port (straight through to the engine)
     input  logic                           act_we,
-    input  logic [$clog2(MAX_KB)-1:0]      act_addr,
+    input  logic [$clog2(MAX_K_BEATS)-1:0]      act_addr,
     input  logic [8*P-1:0]                 act_wdata,
     // result read port: registered, data appears one cycle after rd_addr
     input  logic [$clog2(OBUF_DEPTH)-1:0]  rd_addr,
@@ -68,11 +68,11 @@ module llm_accel #(
     // ------------------------------------------------------------------ the Lab 3 engine. just call it
     logic               y_valid;
     logic signed [47:0] y_data;
-    gemv_w4a8 #(.P(P), .MAX_KB(MAX_KB)) u_gemv (
+    gemv_w4a8 #(.P(P), .MAX_K_BEATS(MAX_K_BEATS)) u_gemv (
         .clk, .rst,
         .clear     (start),
-        .cfg_kb    (kb_q),
-        .cfg_gb    (gb_q),
+        .cfg_k_beats    (kb_q),
+        .cfg_g_beats    (gb_q),
         .act_we, .act_addr, .act_wdata,
         .w_valid,
         .w_ready,

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-LAB5 = Path(__file__).resolve().parents[2] / "lab5_tinyllm"
+LAB5 = Path(__file__).resolve().parents[2] / "lab5_gemv_coprocessor"
 sys.path.insert(0, str(LAB5.parents[1]))      # repo root, for `common`
 sys.path.insert(0, str(LAB5))
 
@@ -43,10 +43,10 @@ class LlmAccel:
         if ident != MAGIC:
             raise RuntimeError(f"unexpected ID register {ident:#010x}: is the right AFI loaded?")
         cfg = self.bar.peek(CFG)
-        p, max_kb = cfg & 0xFF, (cfg >> 8) & 0xFF
+        p, max_k_beats = cfg & 0xFF, (cfg >> 8) & 0xFF
         if p != self.man["P"]:
             raise RuntimeError(f"hardware has P={p}, model was compiled for P={self.man['P']}")
-        self.max_kb = max_kb
+        self.max_k_beats = max_k_beats
 
     def load_weights(self, weights_hex: Path) -> float:
         """Write every weight beat through registers. Returns seconds taken."""

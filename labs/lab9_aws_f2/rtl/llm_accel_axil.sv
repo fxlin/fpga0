@@ -1,7 +1,7 @@
 // Lab 9: the Lab 5 accelerator, made synthesizable and given a standard AXI4-Lite control port,
 // so it can sit behind the AWS F2 shell's OCL interface (PCIe BAR0 on the host).
 //
-// Differences from Lab 5's llm_accel.sv:
+// Differences from Lab 5's gemv_coprocessor.sv:
 //   * weights live in on-chip block RAM, written by the host through registers (Lab 5 preloaded
 //     them with $readmemh, which only works in simulation)
 //   * the DMA reads that RAM synchronously (1-cycle latency), as real BRAM/URAM requires
@@ -15,7 +15,7 @@
 //   0x0C PERF      RO  clock cycles taken by the last GEMV
 //   0x10 CMD_BASE  RW  first weight beat         0x14 CMD_BEATS RW  number of beats (= rows*K/P)
 //   0x18 CMD_ROWS  RW  output rows               0x1C CMD_KB    RW  K/P     0x20 CMD_GB  RW  G/P
-//   0x24 CFG       RO  {log2 OBUF_DEPTH, log2 WMEM_DEPTH, MAX_KB, P} (one byte each)
+//   0x24 CFG       RO  {log2 OBUF_DEPTH, log2 WMEM_DEPTH, MAX_K_BEATS, P} (one byte each)
 //   0x30 W_ADDR    RW  weight write pointer      0x34 W_D0 RW weights[31:0]   0x38 W_D1 RW weights[63:32]
 //   0x3C W_D2      WO  scale[15:0]: COMMITS {scale, W_D1, W_D0} to weight memory[W_ADDR], W_ADDR++
 //   0x40 A_ADDR    RW  activation write pointer  0x44/48/4C A_D0..A_D2 RW
@@ -25,7 +25,7 @@
 //   0x68 R_HI      RO  result[R_ADDR][47:32], sign-extended; reading R_HI ADVANCES R_ADDR
 module llm_accel_axil #(
     parameter int P          = 16,
-    parameter int MAX_KB     = 16,
+    parameter int MAX_K_BEATS     = 16,
     parameter int WMEM_DEPTH = 8192,
     parameter int OBUF_DEPTH = 512
 ) (
@@ -53,7 +53,7 @@ module llm_accel_axil #(
     localparam int BEAT_W = 16 + 4 * P;
     localparam int WAW    = $clog2(WMEM_DEPTH);
     localparam int OAW    = $clog2(OBUF_DEPTH);
-    localparam int KAW    = $clog2(MAX_KB);
+    localparam int KAW    = $clog2(MAX_K_BEATS);
 
     // ================================================================== AXI4-Lite write channel
     // AW and W may arrive in either order or together; latch each, act when both are present.
@@ -187,11 +187,11 @@ module llm_accel_axil #(
         end
     end
 
-    gemv_w4a8 #(.P(P), .MAX_KB(MAX_KB), .REG_PROD(1)) u_gemv (
+    gemv_w4a8 #(.P(P), .MAX_K_BEATS(MAX_K_BEATS), .REG_PROD(1)) u_gemv (
         .clk, .rst,
         .clear     (start),
-        .cfg_kb    (kb_q),
-        .cfg_gb    (gb_q),
+        .cfg_k_beats    (kb_q),
+        .cfg_g_beats    (gb_q),
         .act_we, .act_addr, .act_wdata,
         .w_valid,
         .w_ready,
@@ -234,7 +234,7 @@ module llm_accel_axil #(
                     12'h018: s_axil_rdata <= {16'b0, cmd_rows};
                     12'h01C: s_axil_rdata <= {24'b0, cmd_kb};
                     12'h020: s_axil_rdata <= {24'b0, cmd_gb};
-                    12'h024: s_axil_rdata <= {8'(OAW), 8'(WAW), 8'(MAX_KB), 8'(P)};
+                    12'h024: s_axil_rdata <= {8'(OAW), 8'(WAW), 8'(MAX_K_BEATS), 8'(P)};
                     12'h030: s_axil_rdata <= 32'(w_addr);
                     12'h034: s_axil_rdata <= w_d0;
                     12'h038: s_axil_rdata <= w_d1;
