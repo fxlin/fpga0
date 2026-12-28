@@ -1,8 +1,8 @@
-# Extra · AWS F2 AXI4-Lite BRAM Baseline (`cl_llm`, BAR0-only)
+# Archive · AWS F2 AXI4-Lite BRAM Baseline (`cl_llm`, BAR0-only)
 
-*(Demoted contrast experiment for [Lab 8](../../labs/lab8_aws_f2/README.md): shows why poking weights,
-activations, and results 32 bits at a time over PCIe BAR0 costs `7.67 ms/tok`, vs. `2.156 ms/tok`
-with Lab 8's HBM2 + XDMA path.)*
+*(Archived experiment — not part of the main course track. Kept for reference only; the active
+AWS F2 deployment lab is [Lab 8](../../labs/lab8_aws_f2/README.md), which streams weights from
+16 GiB HBM2 and loads HBM2 over XDMA.)*
 
 **Goal:** put the W4A8 accelerator onto a real AMD Virtex UltraScale+ VU47P FPGA in an AWS
 `f2.6xlarge`, drive it from Python over PCIe, and measure the real-world cost of the host–FPGA

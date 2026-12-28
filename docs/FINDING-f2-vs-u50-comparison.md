@@ -66,7 +66,7 @@ All four FPGA builds ran end-to-end on real silicon with **zero mismatches**:
 | **`cl_labs_0_4`** ([`extras/f2_labs_workbench/`](../extras/f2_labs_workbench/README.md)) | AWS `f2.6xlarge` (`us-west-2c`) | `small_shell`, OCL BAR0, BRAM ROM | `afi-099cc680d0e5d33d2` / `agfi-0b7f90b2ffb3eb6cd` | **6.386 s** | **ALL LABS 0/1/2/4 PASSED**, `clk_main_a0 = 250.00 MHz` |
 | **`cl_llm`** ([`extras/f2_axil_bram/`](../extras/f2_axil_bram/README.md)) | AWS `f2.6xlarge` (`us-west-2c`) | `small_shell`, OCL BAR0, on-chip BRAM | `afi-07660c25047c9812d` / `agfi-01fa4923685e667cd` | **6.405 s** | **603/603 GEMV, 0 mismatches**, wall `7.67 ms/tok` |
 | **`cl_llm_hbm`** ([`labs/lab8_aws_f2/`](../labs/lab8_aws_f2/README.md)) | AWS `f2.6xlarge` (`us-west-2b`) | `xdma_shell`, **16 GiB HBM2 + XDMA** (`0x1d0f:0xf001`) | `afi-0ca21aca75fb2f4b5` / `agfi-02a56e2a548e5a798` | **28.193 s** | **603/603 GEMV, 0 mismatches**, wall `2.156 ms/tok` pure |
-| **`u50_vitis_llm`** ([`labs/lab7_axi_kernel/u50/`](../labs/lab7_axi_kernel/u50/README.md)) | Local Alveo U50 (`akita-fpga-va`) | Vitis/XRT, **8 GiB HBM2 + XDMA** (`pyxrt`) | `llm_gemv_kernel.xclbin` (30 MiB) | — | **603/603 GEMV, 0 mismatches**, wall `1.689 ms/tok` pure |
+| **`u50_vitis_llm`** ([`labs/lab7_axi_kernel/u50/`](../labs/lab7_axi_kernel/u50/README.md)) | Local Alveo U50 (`akita-fpga-va`) | Vitis/XRT, **8 GiB HBM2 + XDMA** (`pyxrt`) | `gemv_w4a8_kernel.xclbin` (30 MiB) | — | **603/603 GEMV, 0 mismatches**, wall `1.689 ms/tok` pure |
 
 Exact generated text on all three LLM hardware runs:
 `'ROMEO:\nWhy, then the pardon the strangled and the strains,\nAnd then'`
@@ -76,7 +76,7 @@ Exact generated text on all three LLM hardware runs:
 ## 2. Three-Way Apples-to-Apples Execution Comparison
 
 `cl_llm_hbm` (AWS F2) and `u50_vitis_llm` (Alveo U50) execute the **exact same 33 generated
-Lab 8 Vitis HLS Verilog files** (`llm_gemv_kernel`). `cl_llm` (Lab 9) executes the hand-written
+Lab 8 Vitis HLS Verilog files** (`gemv_w4a8_kernel`). `cl_llm` (Lab 9) executes the hand-written
 SystemVerilog engine (`gemv_w4a8.sv`) with weights in on-chip BRAM over PCIe BAR0.
 
 | Metric | F2 Lab 9 `cl_llm` (SV, BRAM+OCL) | F2 Lab 8 `cl_llm_hbm` (HLS, HBM2+XDMA) | U50 Lab 8 `u50_vitis_llm` (HLS, HBM2+XRT) |
@@ -115,7 +115,7 @@ SystemVerilog engine (`gemv_w4a8.sv`) with weights in on-chip BRAM over PCIe BAR
 
 | Dimension | U50 Lab 8 `u50_vitis_llm` | F2 Lab 8 `cl_llm_hbm` | F2 Lab 9 `cl_llm` |
 |---|---:|---:|---:|
-| **Compute kernel** | `107 LOC` C++ HLS (`llm_gemv_kernel.cpp`) | Same `107 LOC` C++ HLS *(33 exported `.v`/`.vh` files)* | `221 LOC` SV (`gemv_w4a8.sv`) |
+| **Compute kernel** | `107 LOC` C++ HLS (`gemv_w4a8_kernel.cpp`) | Same `107 LOC` C++ HLS *(33 exported `.v`/`.vh` files)* | `221 LOC` SV (`gemv_w4a8.sv`) |
 | **Shell / AXI glue RTL** | **`0 LOC`** *(Vitis `v++ -l` auto-wires HBM2, SmartConnect, width conv, AXI-Lite from 4 `--connectivity.sp` lines)* | **`619 LOC` SV** (`llm_hls_f2_wrapper.sv`: full-width 64B-aligned 128→512b AXI4 read-bursting + write-coalescing bridge, OCL mux, ID/PERF/DBG CSRs) | `292 LOC` SV (`llm_accel_axil.sv` `258` + `cl_llm_hookup.svh` `34`) |
 | **Build / CL integration glue** | **`34 LOC`** shell (`build_u50_xclbin.sh`) | `265 LOC` (`apply_to_cl.py` `255` patching `cl_dram_hbm_dma.sv`, `.vh`, `top.xsim.f`, `encrypt.tcl` + `run_sim.sh` `10`) | `83 LOC` (`apply_to_cl.py`) |
 | **Extra verification / TBs** | **`0 LOC`** *(HLS C-sim + `v++` platform checks)* | **`377 LOC` SV** (`tb_hls_f2_wrapper.sv` `277` w/ strict 64B assertions + `cl_llm_hbm_smoke_test.sv` `100` HBM2+XDMA BFM test) | `60 LOC` SV (`cl_llm_smoke_test.sv`) |
@@ -249,7 +249,7 @@ Approximate public on-demand pricing in `us-west-2` (verify in AWS Billing):
    `y[0]=0x07d9768c`; rewrote `llm_hls_f2_wrapper.sv` to emit strictly full-width 64B-aligned
    bursting reads (`ARSIZE=6`) and coalescing byte-masked writes (`AWSIZE=6`, `AWLEN=0`).
 4. **`cl_dram_hbm_dma` `encrypt.tcl` explicit file list** — injected `foreach` copy for
-   `llm_gemv_kernel*.{v,vh}` and `llm_hls_f2_wrapper.sv` before `chmod +w`.
+   `gemv_w4a8_kernel*.{v,vh}` and `llm_hls_f2_wrapper.sv` before `chmod +w`.
 5. **Concurrent `hdk_setup.sh` / `make` race on `xsim_complib/xsim.ini`** — source once, run cold
    sims sequentially.
 6. **SSH idle disconnect during 33m30s DCP build** — always pass

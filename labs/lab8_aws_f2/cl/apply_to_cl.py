@@ -1,13 +1,15 @@
 """Patch AWS's cl_dram_hbm_dma example CL into the Lab 8 HBM2 + XDMA CL.
 
-Copies the exact 33 generated Vitis HLS Verilog files from labs/lab8_aws_f2/hls_rtl/
-plus llm_hls_f2_wrapper.sv into $CL_DIR/design/, disables Virtual JTAG ILAs/VIOs, splits
-OCL BAR0 between CL_OCL_SLV (0x0000..0x0FFF, keeping HBM status at 0x0300) and
-llm_hls_f2_wrapper (0x1000..0x1FFF), and replaces cl_dram_dma_axi_mstr with llm_hls_f2_wrapper
-on cl_axi_mstr_bus (512-bit AXI4 -> cl_axi_sc_2x2_wrapper -> HBM2 at 0x10_0000_0000).
+Copies Lab 7's AXI4 GEMV kernel — either the 33 generated Vitis HLS Verilog files in hls_rtl/
+(default) or Lab 7's hand-written SystemVerilog RTL track (--rtl) — plus llm_hls_f2_wrapper.sv
+into $CL_DIR/design/, disables Virtual JTAG ILAs/VIOs, splits OCL BAR0 between CL_OCL_SLV
+(0x0000..0x0FFF, keeping HBM status at 0x0300) and llm_hls_f2_wrapper (0x1000..0x1FFF), and
+replaces cl_dram_dma_axi_mstr with llm_hls_f2_wrapper on cl_axi_mstr_bus (512-bit AXI4 ->
+cl_axi_sc_2x2_wrapper -> HBM2 at 0x10_0000_0000).
 """
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import shutil
@@ -16,8 +18,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
+REPO = PKG.parents[1]
 HLS_DIR = PKG / "hls_rtl"
 WRAPPER = PKG / "rtl" / "llm_hls_f2_wrapper.sv"
+RTL_FILES = [
+    REPO / "labs" / "lab3_gemv" / "rtl" / "gemv_w4a8.sv",
+    REPO / "labs" / "lab7_axi_kernel" / "rtl" / "gemv_w4a8_kernel_rtl.sv",
+    PKG / "rtl" / "gemv_w4a8_kernel_rtl_shim.sv",
+]
 
 OCL_SPLIT_SNIPPET = r"""  // ---- f2_hls_hbm_llm: split OCL BAR0 between CL_OCL_SLV (0x0000) and llm_hls_f2_wrapper (0x1000)
   wire ocl_wr_to_hls = hls_aw_got ? hls_aw_sel : ocl_cl_awaddr[12];
@@ -162,21 +170,39 @@ WRAPPER_INST_SNIPPET = r"""  // ---- f2_hls_hbm_llm: replace cl_dram_dma_axi_mst
 
 
 def main() -> None:
-    cl_dir = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("CL_DIR", "")).resolve()
+    ap = argparse.ArgumentParser(description="Patch AWS cl_dram_hbm_dma for Lab 8 HBM2 + XDMA.")
+    ap.add_argument("cl_dir", nargs="?", default=os.environ.get("CL_DIR", ""),
+                    help="Path to cl_dram_hbm_dma directory (defaults to $CL_DIR)")
+    ap.add_argument("--rtl", action="store_true",
+                    help="Use Lab 7 hand-written SV RTL kernel instead of Vitis HLS hls_rtl/")
+    args = ap.parse_args()
+
+    cl_dir = Path(args.cl_dir).resolve()
     top = cl_dir / "design" / "cl_dram_hbm_dma.sv"
     defs = cl_dir / "design" / "cl_dram_dma_defines.vh"
     if not top.exists():
         sys.exit(f"ERROR: {top} not found. Point CL_DIR at cl_dram_hbm_dma.")
 
-    # 1. Copy HLS Verilog files + wrapper
+    # 1. Copy kernel RTL files + wrapper
     design_dir = cl_dir / "design"
-    n_hls = 0
-    for f in sorted(HLS_DIR.iterdir()):
-        if f.suffix in (".v", ".vh"):
+    if args.rtl:
+        kernel_sim_files = [f.name for f in RTL_FILES]
+        for f in RTL_FILES:
             shutil.copy(f, design_dir / f.name)
-            n_hls += 1
+        enc_glob = "gemv_w4a8*.sv llm_hls_f2_wrapper.sv"
+        print(f"copied {len(RTL_FILES)} SV RTL kernel files + {WRAPPER.name} -> design/")
+    else:
+        kernel_sim_files = []
+        n_hls = 0
+        for f in sorted(HLS_DIR.iterdir()):
+            if f.suffix in (".v", ".vh"):
+                shutil.copy(f, design_dir / f.name)
+                n_hls += 1
+                if f.suffix == ".v":
+                    kernel_sim_files.append(f.name)
+        enc_glob = "gemv_w4a8_kernel*.{v,vh} llm_hls_f2_wrapper.sv"
+        print(f"copied {n_hls} HLS RTL files + {WRAPPER.name} -> design/")
     shutil.copy(WRAPPER, design_dir / WRAPPER.name)
-    print(f"copied {n_hls} HLS RTL files + {WRAPPER.name} -> design/")
 
     # 2. Disable virtual JTAG ILAs/VIOs for faster build
     dsrc = defs.read_text()
@@ -208,8 +234,8 @@ def main() -> None:
         top.write_text(src)
         print("cl_dram_hbm_dma.sv: patched OCL splitter and replaced CL_DRAM_DMA_AXI_MSTR with U_LLM_HLS_F2")
 
-    # 3b. Register HLS Verilog files + wrapper in verif/scripts/top.*.f
-    extra_lines = [f"${{CL_DIR}}/design/{f.name}" for f in sorted(HLS_DIR.iterdir()) if f.suffix == ".v"]
+    # 3b. Register kernel files + wrapper in verif/scripts/top.*.f
+    extra_lines = [f"${{CL_DIR}}/design/{name}" for name in kernel_sim_files]
     extra_lines.append(f"${{CL_DIR}}/design/{WRAPPER.name}")
     block = "\n".join(extra_lines) + "\n"
     for flist_name in ("top.xsim.f", "top.vcs.f", "top.questa.f"):
@@ -219,24 +245,24 @@ def main() -> None:
             anchor = "${CL_DIR}/design/cl_dram_hbm_dma.sv"
             if anchor in ftxt:
                 flist.write_text(ftxt.replace(anchor, block + anchor, 1))
-                print(f"{flist_name}: added {len(extra_lines)} HLS + wrapper entries")
+                print(f"{flist_name}: added {len(extra_lines)} kernel + wrapper entries")
 
     # 3c. Patch build/scripts/encrypt.tcl (cl_dram_hbm_dma uses an explicit copy list)
     enc = cl_dir / "build" / "scripts" / "encrypt.tcl"
     if enc.exists():
         esrc = enc.read_text()
-        marker = "# ---- f2_hls_hbm_llm: copy HLS RTL + wrapper"
+        marker = "# ---- f2_hls_hbm_llm: copy kernel RTL + wrapper"
         if marker not in esrc:
             anchor = "# Make sure files have write permissions for the encryption"
             snippet = (
                 f"{marker}\n"
-                "foreach f [glob -directory $CL_DIR/design llm_gemv_kernel*.{v,vh} llm_hls_f2_wrapper.sv] {\n"
+                f"foreach f [glob -directory $CL_DIR/design {enc_glob}] {{\n"
                 "  file copy -force $f $src_post_enc_dir\n"
                 "}\n\n"
             )
             if anchor in esrc:
                 enc.write_text(esrc.replace(anchor, snippet + anchor, 1))
-                print("encrypt.tcl: added HLS RTL + wrapper copies -> $src_post_enc_dir")
+                print(f"encrypt.tcl: added {enc_glob} copies -> $src_post_enc_dir")
             else:
                 print("WARNING: anchor not found in encrypt.tcl; inspect manually!")
 

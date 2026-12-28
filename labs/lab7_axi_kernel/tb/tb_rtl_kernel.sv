@@ -1,5 +1,5 @@
 // Lab 7 (RTL track) testbench: replays the entire 603-call tiny-LLM trace through
-// llm_gemv_kernel_rtl over AXI4-Lite (s_axi_control) + dual 128-bit AXI4 HBM models (gmem0/gmem1).
+// gemv_w4a8_kernel_rtl over AXI4-Lite (s_axi_control) + dual 128-bit AXI4 HBM models (gmem0/gmem1).
 //
 // Also checks AXI4 compliance on every burst:
 //   * 4 KB boundary invariant (start[63:12] == end[63:12])
@@ -58,7 +58,7 @@ module tb #(
     logic [15:0]  g1_wstrb;
     logic         g1_arvalid, g1_arready, g1_rvalid, g1_rready, g1_rlast;
 
-    llm_gemv_kernel_rtl dut (
+    gemv_w4a8_kernel_rtl dut (
         .ap_clk(clk), .ap_rst_n(rst_n),
         .s_axi_control_AWVALID(s_awvalid), .s_axi_control_AWREADY(s_awready), .s_axi_control_AWADDR(s_awaddr),
         .s_axi_control_WVALID(s_wvalid),   .s_axi_control_WREADY(s_wready),   .s_axi_control_WDATA(s_wdata),

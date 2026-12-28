@@ -7,9 +7,9 @@ part=@PART@
 flow_target=vivado
 # 4 ns = 250 MHz
 clock=4
-syn.file=@LAB@/src/llm_kernel.cpp
-syn.top=llm_gemv_kernel
-tb.file=@LAB@/tb/tb_llm_kernel.cpp
+syn.file=@LAB@/src/gemv_w4a8_kernel.cpp
+syn.top=gemv_w4a8_kernel
+tb.file=@LAB@/tb/tb_gemv_w4a8_kernel.cpp
 tb.cflags=-I@LAB@/../../common/hls_tb
 # Tiny-LLM trace: weights + every GEMV call of a 67-token generation
 tb.file=@LAB@/../../common/tinyllm/build/vectors/weights.hex

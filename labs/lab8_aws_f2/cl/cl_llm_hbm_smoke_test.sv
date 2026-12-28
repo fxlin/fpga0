@@ -1,9 +1,9 @@
-// AWS HDK smoke test for Lab 8 Vitis HLS llm_gemv_kernel on F2 HBM2 + XDMA.
+// AWS HDK smoke test for Lab 8 Vitis HLS gemv_w4a8_kernel on F2 HBM2 + XDMA.
 // Copied into cl_dram_hbm_dma/verif/tests/ by apply_to_cl.py; run with:
 //   cd $CL_DIR/verif/scripts && make cl_llm_hbm_smoke_test
 //
 // Runs 1-row GEMV (K=32, G=32, weights=+1, scale=1, acts=+2 => y[0]=64) using real XDMA H2C
-// DMA -> HBM2 (0x10_0000_0000) -> llm_gemv_kernel -> HBM2 -> XDMA C2H DMA.
+// DMA -> HBM2 (0x10_0000_0000) -> gemv_w4a8_kernel -> HBM2 -> XDMA C2H DMA.
 `include "common_base_test.svh"
 
 module cl_llm_hbm_smoke_test();
@@ -59,7 +59,7 @@ module cl_llm_hbm_smoke_test();
       tb.start_que_to_cl(.chan(0));
       wait_for_dma_transfer_from_buffer_to_cl(.chan(0));
 
-      // Program llm_gemv_kernel via OCL BAR0
+      // Program gemv_w4a8_kernel via OCL BAR0
       tb.poke_ocl(.addr(HLS_BASE + 64'h004), .data(32'h1));              // GIE
       tb.poke_ocl(.addr(HLS_BASE + 64'h008), .data(32'h1));              // IER
       tb.poke_ocl(.addr(HLS_BASE + 64'h010), .data(HBM_WMEM[31:0]));

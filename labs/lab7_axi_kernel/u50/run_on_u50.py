@@ -1,11 +1,11 @@
 """Run Lab 7's W4A8 GEMV kernel (HLS or RTL .xclbin) on a real Alveo U50 via XRT/pyxrt.
 
-Prerequisite: llm_gemv_kernel.xclbin (HLS) or llm_gemv_kernel_rtl.xclbin (RTL) built with
+Prerequisite: gemv_w4a8_kernel.xclbin (HLS) or gemv_w4a8_kernel_rtl.xclbin (RTL) built with
 build_u50_xclbin.sh / build_u50_rtl_xclbin.sh, and `python3 common/tinyllm/compile_model.py` run once.
 
     source /opt/xilinx/xrt/setup.sh
     python3 labs/lab7_axi_kernel/u50/run_on_u50.py \
-        --xclbin /data00/scratch/ido/u50_llm/llm_gemv_kernel.xclbin \
+        --xclbin /data00/scratch/ido/u50_llm/gemv_w4a8_kernel.xclbin \
         --prompt "ROMEO:" --n-new 60
 """
 from __future__ import annotations
@@ -97,7 +97,7 @@ class U50GemvLinear:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--xclbin", default="/data00/scratch/ido/u50_llm/llm_gemv_kernel.xclbin")
+    ap.add_argument("--xclbin", default="/data00/scratch/ido/u50_llm/gemv_w4a8_kernel.xclbin")
     ap.add_argument("--device", type=int, default=0)
     ap.add_argument("--prompt", default="ROMEO:")
     ap.add_argument("--n-new", type=int, default=60)
@@ -121,7 +121,7 @@ def main() -> None:
     uuid = dev.load_xclbin(xclbin)
     print(f"loaded {args.xclbin} (uuid={uuid.to_string()})")
 
-    krnl = pyxrt.kernel(dev, uuid, "llm_gemv_kernel", pyxrt.kernel.shared)
+    krnl = pyxrt.kernel(dev, uuid, "gemv_w4a8_kernel", pyxrt.kernel.shared)
     bo_wmem = pyxrt.bo(dev, len(wbuf), pyxrt.bo.normal, krnl.group_id(0))
     bo_act = pyxrt.bo(dev, MAX_K_BEATS * 16, pyxrt.bo.normal, krnl.group_id(1))
     bo_y = pyxrt.bo(dev, MAX_ROWS * 8, pyxrt.bo.normal, krnl.group_id(2))

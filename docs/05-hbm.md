@@ -213,7 +213,7 @@ How this architecture maps onto the labs and deployment targets in this reposito
 
 | Location | HBM role | What it demonstrates |
 |---|---|---|
-| [Lab 7](../labs/lab7_axi_kernel/README.md) (`llm_gemv_kernel`, HLS & RTL) | Single 128-bit `m_axi` port (`gmem0`) | 16–64-beat `INCR` bursts, outstanding reads, FIFOs hiding DRAM latency |
+| [Lab 7](../labs/lab7_axi_kernel/README.md) (`gemv_w4a8_kernel`, HLS & RTL) | Single 128-bit `m_axi` port (`gmem0`) | 16–64-beat `INCR` bursts, outstanding reads, FIFOs hiding DRAM latency |
 | [Lab 7 `u50/`](../labs/lab7_axi_kernel/u50/README.md) | Real Alveo U50 HBM2 (1 PC via Vitis) | `v++ -l` auto-wires SmartConnect + width conv + CDC + XRT (`1.689 ms/tok`) |
 | [Lab 8](../labs/lab8_aws_f2/README.md) (`cl_llm_hbm`) | Real AWS F2 16 GiB HBM2 + XDMA | Explicit 128→512b full-width bridge into `cl_axi_sc_2x2` SmartConnect (`2.156 ms/tok`) |
 | **Full-chip scaling target** ([03-llm-on-fpga-math.md](03-llm-on-fpga-math.md)) | All 32 PCs, 512-bit AXI4 masters | 32× parallel GEMV engines saturating U55C (~460 GB/s) or V80 (~820 GB/s) |

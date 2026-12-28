@@ -1,116 +1,174 @@
-# Lab 8 · Porting the U50 HBM2 kernel to AWS EC2 F2
+# Lab 8 · AWS EC2 F2 HBM2 streaming & Host DMA deployment
 
-**Goal:** take the **exact same 33 Verilog files** of Lab 7's W4A8 GEMV AXI4 kernel that ran on
-local Alveo U50 via Vitis/XRT, integrate them into AWS EC2 F2's raw HDK shell (`cl_dram_hbm_dma`,
-`xdma_shell`, 16 GiB HBM2 + XDMA), build an **AFI** (*Amazon FPGA Image*), and run the full
-603-call tiny LLM on a real `f2.6xlarge` (VU47P).
+**Goal:** deploy Lab 7's W4A8 GEMV AXI4 kernel (either the Vitis HLS track or the hand-written
+SystemVerilog RTL track) onto a real **AWS EC2 F2** (`f2.6xlarge`, Virtex UltraScale+ VU47P) where
+**weights live in and stream from 16 GiB HBM2** and the **x86 host bulk-loads HBM2 over PCIe
+XDMA**, replaying all 603 calls of the tiny LLM bit-exactly on silicon.
 
-## Overall design
+Read **[docs/07-aws-f2.md](../../docs/07-aws-f2.md)** first for AWS F2 fundamentals (Shell vs.
+Custom Logic, `cl_ports.vh`, `small_shell` vs. `xdma_shell`, DCP → AFI, and how F2's HDK flow
+differs from Vitis/XRT on a local Alveo card). For AWS account, IAM, quota, and instance setup,
+see **[docs/PLAYBOOK-aws-setup.md](../../docs/PLAYBOOK-aws-setup.md)**.
+
+## Overall design: Host DMA + HBM2 streaming
+
+Lab 8 cleanly separates the **control plane** from the **data plane**:
+
+- **Data plane (Host DMA ↔ 16 GiB HBM2 ↔ GEMV kernel):** the host uses AWS's **XDMA** engine
+  (`/dev/xdma0_h2c_0` / `/dev/xdma0_c2h_0` over the Shell's 512-bit `PCIS` bus) to bulk-load all
+  quantized model weights into **HBM2** once at startup, and to DMA each activation vector in and
+  output vector out. During compute, the GEMV kernel streams weights and activations directly from
+  HBM2 over wide AXI4 bursts through a 128-bit → 512-bit bridge into `cl_axi_sc_2x2`.
+- **Control plane (PCIe BAR0 / `OCL`):** the host sends only lightweight 32-bit AXI4-Lite register
+  writes (`libfpga_mgmt`) to set base pointers/shapes, pulse `ap_start`, and poll `ap_done`.
 
 ```text
- f2.6xlarge host (x86 Python)
-  ├── OCL BAR0 (libfpga_mgmt, F2Bar) ─────────► s_axi_control (0x1000..0x10FF) + ID/PERF/DBG (0x1100..0x1108)
-  └── /dev/xdma0_{h2c,c2h}_0 (pwrite/pread) ──► AWS Shell XDMA ──┐
-                                                                 ▼
-  cl_dram_hbm_dma (--mode xdma_shell) ── cl_axi_sc_2x2 (512b) ──► HBM2 (0x10_0000_0000..0x13_FFFF_FFFF)
-                                                                 ▲
-  U_LLM_HLS_F2 (llm_hls_f2_wrapper.sv) ──────────────────────────┘
-   ├── llm_gemv_kernel (exact 33 Verilog files from Lab 7 HLS, 128-bit m_axi_gmem0/1)
-   └── 128b → 512b full-width 64B-aligned AXI4 bridge (SUPPORTS_NARROW_BURST=0 safe)
+  f2.6xlarge host (x86 Python: host/run_on_f2_hbm.py)
+   ├── Control: OCL BAR0 (libfpga_mgmt) ────────► OCL splitter (addr[12])
+   │                                               ├── 0x0000..0x0FFF ─► CL_OCL_SLV (HBM ready @ 0x0300)
+   │                                               └── 0x1000..0x1FFF ─► llm_hls_f2_wrapper (CSRs + kernel)
+   │
+   └── Data: /dev/xdma0_{h2c,c2h}_0 ────────────► AWS Shell XDMA (PCIS, 512b AXI4)
+            (pwrite/pread bulk DMA)                               │
+                                                                  ▼
+                                                        cl_axi_sc_2x2 (512b SmartConnect)
+                                                          │                      ▲
+                                                          ▼                      │ 512b full-width AXI4
+                                                16 GiB HBM2                      │ (64B-aligned only)
+                                           (0x10_0000_0000..)       llm_hls_f2_wrapper.sv
+                                             ├── WMEM @ +0x00_0000   ├── 128b → 512b AXI4 bridge
+                                             ├── ACT  @ +0x10_0000   └── gemv_w4a8_kernel (Lab 7 HLS or RTL)
+                                             └── Y    @ +0x20_0000        (128b m_axi_gmem0/1 + s_axi_control)
 ```
 
-*(Because Lab 7's hand-written RTL kernel `llm_gemv_kernel_rtl.sv` shares the identical port list
-and `s_axi_control` register map, it can drop into `llm_hls_f2_wrapper.sv` in place of `hls_rtl/`
-with the same host driver.)*
+### HBM2 memory layout and lifecycle
 
-## From Alveo U50 (Vitis/XRT) to AWS F2 (HDK shell)
+In AWS's `cl_dram_hbm_dma` Custom Logic, `cl_axi_sc_2x2` maps the 16 GiB HBM2 stacks to byte
+addresses `0x10_0000_0000..0x13_FFFF_FFFF`. Both host XDMA transfers (`os.pwrite`/`os.pread` file
+offsets) and kernel `m_axi` pointers share this exact address space:
 
-AWS currently supports the Vitis flow on F2 for hardware emulation only; real F2 hardware uses the
-RTL **HDK** (*Hardware Development Kit*) flow. Porting Lab 7's kernel from U50 to F2 exposes every
-piece of platform glue that Vitis `v++ -l` automated for you:
+| Buffer | HBM2 byte address | Size (tiny LLM) | Loaded when | Accessed by |
+|---|---|---|---|---|
+| **Weights (`WMEM`)** | `0x10_0000_0000` | 128 KiB padded (6,916 × 16 B beats) | **Once at startup** via XDMA H2C (`0.08–0.18 ms`) | Kernel `m_axi_gmem0` (read-only burst stream) |
+| **Activations (`ACT`)** | `0x10_0010_0000` | ≤ 256 B (padded to 64 B) | Per GEMV call via XDMA H2C | Kernel `m_axi_gmem1` (read burst) |
+| **Outputs (`Y`)** | `0x10_0020_0000` | `rows × 8 B` (`int64` results) | Read per GEMV call via XDMA C2H | Kernel `m_axi_gmem1` (write burst) |
 
-| Layer | Alveo U50 (Lab 7, Vitis/XRT) | AWS F2 (Lab 8, HDK `xdma_shell`) |
-|---|---|---|
-| **HBM2 + SmartConnect wiring** | Auto-generated by `v++ -l` (`0 LOC`) | Patched into AWS's `cl_dram_hbm_dma` (`apply_to_cl.py`) |
-| **Width conversion (128b → HBM)** | Auto-inserted SmartConnect | Explicit 128b → 512b bridge in `llm_hls_f2_wrapper.sv` |
-| **Control register routing** | Auto-bound to `pyxrt.kernel` | Manual OCL BAR0 address split (`0x0000` shell vs. `0x1000` kernel) |
-| **Host DMA + runtime** | `pyxrt.bo` + `bo.sync()` | `/dev/xdma0_{h2c,c2h}_0` (`pwrite`/`pread`) + `libfpga_mgmt` BAR0 |
-| **Measured wall time (603 GEMVs)** | **`1.689 ms/tok`** @ 200 MHz | **`2.156 ms/tok`** @ 250 MHz (vs. `7.67 ms/tok` BAR0-only BRAM in `extras/f2_axil_bram/`) |
+Because `WMEM`, `ACT`, and `Y` addresses stay fixed across the run, the host writes the three
+64-bit pointer registers once during initialization and only updates `(base, beats, rows, kb, gb)`
+before each `ap_start`.
 
-### Cloud FPGA architecture: Shell, Custom Logic (CL), and AFI
-
-AWS F2 partitions the VU47P across a partial-reconfiguration boundary:
-- **The Shell (AWS-managed, fixed):** owns the PCIe Gen4 endpoint, BARs, XDMA engine, clocks
-  (`clk_main_a0` @ 250 MHz), and management plane, exposed to your logic via `cl_ports.vh`
-  (**OCL** AXI4-Lite for BAR0 MMIO, **PCIS**/**PCIM** AXI4 for bulk PCIe DMA, **HBM/DDR** controllers).
-- **The Custom Logic / CL (yours):** `cl_dram_hbm_dma` patched by `cl/apply_to_cl.py` so OCL BAR0
-  `0x1000..0x1FFF` drives `llm_hls_f2_wrapper` (keeping HBM ready status at `0x0300`), and the
-  wrapper's 512-bit AXI4 master feeds `cl_axi_sc_2x2` → 16 GiB HBM2 (`0x10_0000_0000`).
-- **AFI:** you build only the CL into a routed design checkpoint (DCP); AWS validates and packages
-  it into an AFI loadable onto a live `f2.6xlarge` in seconds without dropping PCIe.
-
-### Critical real-world gotcha: `SUPPORTS_NARROW_BURST=0`
+## 128-bit → 512-bit full-width AXI4 bridge (`SUPPORTS_NARROW_BURST=0`)
 
 AWS's `cl_axi_sc_2x2` SmartConnect disables narrow AXI bursts (`SUPPORTS_NARROW_BURST=0`) on its
-512-bit ports to save LUTs. Sending Lab 7's 128-bit transactions directly caused silent data
-corruption (`y[0]=0x07d9768c`) in AWS HDK `xsim`. `rtl/llm_hls_f2_wrapper.sv` therefore bridges
-every transaction to strictly full-width 64-byte-aligned AXI4 (`ARSIZE=6`, `AWSIZE=6`,
-`AxADDR[5:0]==0`):
-- **Read bridge (`gmem0`, `gmem1`):** converts each 128-bit `INCR` burst into one 512-bit `INCR`
-  burst into a 32-line (2 KiB) buffer and slices 128-bit beats back to the kernel.
-- **Write bridge (`gmem1`):** coalesces consecutive 128-bit beats within each 64-byte line into a
-  single byte-masked `AWLEN=0` 512-bit write and returns one `B` response on `WLAST`.
+512-bit ports to save LUTs. Connecting Lab 7's 128-bit (`AxSIZE = 4`) masters directly causes
+silent data corruption (caught in AWS HDK `xsim` during bring-up).
 
-### Wrapper register map (CL base `0x1000` on OCL BAR0)
+[`rtl/llm_hls_f2_wrapper.sv`](rtl/llm_hls_f2_wrapper.sv) adapts both 128-bit masters (`gmem0`,
+`gmem1`) onto a single strictly **full-width, 64-byte-aligned** 512-bit AXI4 master (`AxSIZE = 6`,
+`AxADDR[5:0] == 0`):
 
-- `0x000..0x0FF`: passthrough to `llm_gemv_kernel` `s_axi_control` (`AP_CTRL`, `GIE`, `IER`, `ISR`,
-  `WMEM`, `ACT`, `Y`, `BASE`, `BEATS`, `ROWS`, `KB`, `GB`)
-- `0x100` `ID` (RO): `0x4C4C4D38` (`"LLM8"`)
-- `0x104` `PERF` (RO): `clk_main_a0` cycles from `ap_start` write to `interrupt` (`ap_done`) rising
-- `0x108` `DBG` (RO): `{16'b0, wr_state[3:0], rd_err_cnt[3:0], r1_state[3:0], r0_state[3:0]}`
+- **Read bridge (`gmem0` weights, `gmem1` activations):** rounds each 128-bit `INCR` burst up to
+  one 64-byte-aligned 512-bit `INCR` burst (`ARSIZE = 6`, up to 32 × 64 B = 2 KiB buffered per
+  channel) with round-robin `AR` arbitration (`ARID = 0` for `gmem0`, `ARID = 1` for `gmem1`),
+  then slices the requested 128-bit lanes back to the kernel.
+- **Write bridge (`gmem1` results):** coalesces consecutive 128-bit write beats falling in the same
+  64-byte line into a single byte-masked 512-bit write (`AWSIZE = 6`, `AWLEN = 0`, 64-bit `WSTRB`),
+  flushing whenever a beat crosses a 64 B boundary or asserts `WLAST`, and returning one `B`
+  response when the burst completes.
+- **Wrapper CSRs (OCL BAR0 base `0x1000`):**
+  - `0x000..0x0FF` — passthrough to `gemv_w4a8_kernel` `s_axi_control` (`AP_CTRL`, `GIE`, `IER`,
+    `ISR`, `WMEM`, `ACT`, `Y`, `BASE`, `BEATS`, `ROWS`, `KB`, `GB`).
+  - `0x100` `ID` (RO) — `0x4C4C4D38` (`"LLM8"`).
+  - `0x104` `PERF` (RO) — `clk_main_a0` cycles from `ap_start` write to `interrupt` (`ap_done`)
+    rising edge.
+  - `0x108` `DBG` (RO) — `{16'b0, 1'b0, wr_state[2:0], rd_err_cnt[3:0], 2'b0, r1_state[1:0], 2'b0, r0_state[1:0]}`
+    (non-zero `rd_err_cnt` flags any non-`OKAY` AXI read response).
 
-### The verification ladder
+## Patching `cl_dram_hbm_dma` and HLS vs. RTL kernel tracks
 
-Real F2 instances cost $1.98/h and full HBM DCP builds take ~33 minutes, so verification is staged:
-1. **Local Verilator 603-call replay (`./run_sim.sh`)** — checks bit-exact results and asserts
-   `AxSIZE==6` & `AxADDR[5:0]==0` on every beat (~1 s).
-2. **AWS Shell-BFM simulation (`cl_llm_hbm_smoke_test`)** — simulates the real 2-stack HBM2 + XDMA
-   shell BFM in `xsim` (14–16 min; also runs locally at `$0` on an x86 Linux box with Vivado).
-3. **Full-shell DCP build + AFI creation** — confirms 0 timing violations at 250 MHz (`clk_main_a0`)
-   and 450 MHz (`cl_hbm_mmcm`) before renting `f2.6xlarge`.
+Rather than writing an entire F2 shell wrapper from scratch, [`cl/apply_to_cl.py`](cl/apply_to_cl.py)
+patches AWS's reference `cl_dram_hbm_dma` example CL in four clean steps:
 
-*(For a contrast showing why XDMA + HBM2 matters, see [`extras/f2_axil_bram/`](../../extras/f2_axil_bram/README.md):
-poking weights/activations and reading results 32 bits at a time over PCIe BAR0 slows wall time
-3.6× to `7.67 ms/tok` — 275× slower than the compute engine alone.)*
+1. **Copies kernel RTL + `llm_hls_f2_wrapper.sv`** into `$CL_DIR/design/` and registers them in
+   `verif/scripts/top.*.f` and `build/scripts/encrypt.tcl`.
+2. **Splits OCL BAR0 on `addr[12]`:** `0x0000..0x0FFF` continues to AWS's `CL_OCL_SLV` (preserving
+   HBM2 ready status at `0x0300`), while `0x1000..0x1FFF` routes to `llm_hls_f2_wrapper`.
+3. **Replaces `CL_DRAM_DMA_AXI_MSTR` with `U_LLM_HLS_F2`** on `cl_axi_mstr_bus` (the 512-bit AXI4
+   master port into `cl_axi_sc_2x2` → HBM2).
+4. **Enables `DISABLE_VJTAG_DEBUG`** in `cl_dram_dma_defines.vh` to omit unused Virtual JTAG
+   ILA/VIO debug cores and speed up synthesis/P&R.
+
+**Both Lab 7 tracks drop into the same F2 wrapper:**
+- **HLS track (default, silicon-verified on `f2.6xlarge`):** uses the 33 Verilog files in
+  [`hls_rtl/`](hls_rtl/) exported from Lab 7's Vitis HLS synthesis (`gemv_w4a8_kernel`, 9 `DSP48E2`).
+- **RTL track (`KERNEL=rtl` / `apply_to_cl.py --rtl`):** uses Lab 7's hand-written SystemVerilog
+  kernel (`gemv_w4a8_kernel_rtl.sv` + Lab 3's `gemv_w4a8.sv`, 1 `DSP48E2`) behind a thin port shim
+  ([`rtl/gemv_w4a8_kernel_rtl_shim.sv`](rtl/gemv_w4a8_kernel_rtl_shim.sv)) that ties off HLS's
+  unused `WID` / `*USER` sideband ports. Both tracks share the exact same wrapper, CL patch, and
+  Python host runner.
+
+## Host execution loop and latency breakdown
+
+[`host/run_on_f2_hbm.py`](host/run_on_f2_hbm.py) drives real F2 silicon in four steps:
+
+1. **Bring up clocks & HBM2:** calls `aws_clkgen_deassert_resets(slot)` and polls OCL `0x0300`
+   until HBM2 PHY calibration reports ready (`(st & 0xE) == 0x6`), then checks `ID == 0x4C4C4D38`.
+2. **One-time weight upload:** writes the 128 KiB quantized weight image into HBM2 at
+   `0x10_0000_0000` via `os.pwrite(h2c_fd, wbuf, HBM_WMEM)` (`0.08–0.18 ms`) and programs the fixed
+   `WMEM`/`ACT`/`Y` pointer CSRs.
+3. **Per-GEMV call (9 calls/token):** quantizes `x` to `int8`, DMAs the padded activation vector to
+   `HBM_ACT` (`os.pwrite`), writes `(base, beats, rows, kb, gb)` + `AP_CTRL = 1` over BAR0, polls
+   `AP_CTRL[1]` (`ap_done`), acknowledges `ap_continue`/`ISR`, and DMAs `rows × 8 B` results back
+   from `HBM_Y` (`os.pread`).
+4. **Verify & report:** checks all 603 GEMV outputs bit-for-bit against `common/quant.py` and prints
+   hardware `PERF` cycles alongside host DMA and wall-time splits.
+
+On real `f2.6xlarge` (`--no-verify`), each token takes **`2.156 ms`**:
+- `0.330 ms` on-chip GEMV engine time (`82,461` cycles @ 250 MHz) / `0.480 ms` kernel wait (incl.
+  BAR0 launch/poll)
+- `0.319 ms` XDMA H2D activations + `0.439 ms` XDMA C2H outputs (`0.758 ms` total small-DMA
+  overhead from 18 per-token Python `os.pwrite`/`os.pread` syscalls)
+- `~0.92 ms` Python/NumPy quantization, attention, and loop overhead
+
+Eliminating the remaining host-boundary overhead requires fusing multiple layers on chip (dispatch
+once per token instead of 9×) and using pinned/batched DMA buffers rather than per-call syscalls.
 
 ## Code map
 
 | File | Role |
 |---|---|
-| [`hls_rtl/`](hls_rtl/) | Exact 33 Verilog files generated by Lab 7's Vitis HLS synthesis |
-| [`rtl/llm_hls_f2_wrapper.sv`](rtl/llm_hls_f2_wrapper.sv) | 128b → 512b full-width AXI4 bridge + OCL mux + `ID`/`PERF`/`DBG` CSRs |
-| [`tb/tb_hls_f2_wrapper.sv`](tb/tb_hls_f2_wrapper.sv) | Local 512-bit AXI4 memory model + strict alignment assertions (603 calls) |
-| [`cl/apply_to_cl.py`](cl/apply_to_cl.py) | Patches AWS's `cl_dram_hbm_dma` example CL cleanly |
-| [`cl/cl_llm_hbm_smoke_test.sv`](cl/cl_llm_hbm_smoke_test.sv) | AWS HDK 2-stack HBM2 + XDMA BFM smoke test |
-| [`host/f2_bar.py`](host/f2_bar.py) | Thin `ctypes` wrapper around AWS's `libfpga_mgmt` BAR0 poke/peek |
-| [`host/run_on_f2_hbm.py`](host/run_on_f2_hbm.py) | End-to-end F2 runner over XDMA (`/dev/xdma0_*`) + BAR0 (`F2Bar`) |
+| [`hls_rtl/`](hls_rtl/) | 33 Verilog files generated by Lab 7's Vitis HLS synthesis (`gemv_w4a8_kernel`) |
+| [`rtl/gemv_w4a8_kernel_rtl_shim.sv`](rtl/gemv_w4a8_kernel_rtl_shim.sv) | Port shim allowing Lab 7's hand-written RTL kernel (`KERNEL=rtl`) to drop into the F2 wrapper |
+| [`rtl/llm_hls_f2_wrapper.sv`](rtl/llm_hls_f2_wrapper.sv) | 128b → 512b full-width 64B-aligned AXI4 bridge + OCL CSR mux (`ID`/`PERF`/`DBG`) |
+| [`tb/tb_hls_f2_wrapper.sv`](tb/tb_hls_f2_wrapper.sv) | Local 512-bit AXI4 HBM2 memory model + strict `AxSIZE==6` / 64B alignment assertions (603 calls) |
+| [`run_sim.sh`](run_sim.sh) | Local simulation runner (`KERNEL=hls` default or `KERNEL=rtl`; Verilator or `xsim`) |
+| [`cl/apply_to_cl.py`](cl/apply_to_cl.py) | Patches AWS's `cl_dram_hbm_dma` CL (default HLS, or `--rtl` for Lab 7 SV RTL) |
+| [`cl/cl_llm_hbm_smoke_test.sv`](cl/cl_llm_hbm_smoke_test.sv) | AWS HDK 2-stack HBM2 + XDMA Shell-BFM smoke test (`y[0] = 64`) |
+| [`host/f2_bar.py`](host/f2_bar.py) | `ctypes` wrapper around AWS `libfpga_mgmt` BAR0 `poke`/`peek` |
+| [`host/run_on_f2_hbm.py`](host/run_on_f2_hbm.py) | End-to-end `f2.6xlarge` runner over XDMA (`/dev/xdma0_*`) + BAR0 (`F2Bar`) |
 
 ---
 
 ## How to run
 
 ```bash
-# 1. Local simulation (603 calls, strict 64B full-width AXI4 assertions)
-SIM=verilator N_RUN=603 ./run_sim.sh
+# 1. Local 603-call simulation with strict 64B full-width AXI4 assertions (~1 s in Verilator)
+SIM=verilator N_RUN=603 ./run_sim.sh                # HLS track (default)
+KERNEL=rtl SIM=verilator N_RUN=603 ./run_sim.sh     # RTL track (Lab 7 SV + Lab 3 gemv_w4a8)
 
-# 2. AWS HDK integration & Shell-BFM simulation (inside $AWS_FPGA_REPO_DIR/hdk/cl/examples)
-python3 ~/fpga-llm-101/labs/lab8_aws_f2/cl/apply_to_cl.py "$PWD/cl_dram_hbm_dma"
+# 2. Patch AWS cl_dram_hbm_dma & run 2-stack HBM2 + XDMA Shell-BFM xsim
+#    (runs locally at $0 on any x86 Linux box with Vivado 2025.2, or on an AWS build host)
+source ~/aws-fpga/hdk_setup.sh
+cd "$AWS_FPGA_REPO_DIR/hdk/cl/examples"
+python3 ~/fpga-llm-101/labs/lab8_aws_f2/cl/apply_to_cl.py "$PWD/cl_dram_hbm_dma"         # add --rtl for SV track
 cd cl_dram_hbm_dma/verif/scripts && make cl_llm_hbm_smoke_test
 
-# 3. Build DCP (--mode xdma_shell) -> create AFI (see docs/PLAYBOOK-aws-setup.md)
+# 3. Build VU47P DCP (--mode xdma_shell) on AWS build host & submit AFI
+#    (see docs/PLAYBOOK-aws-setup.md for S3 bucket, IAM role, and aws ec2 create-fpga-image)
 cd ../../build/scripts && ./aws_build_dcp_from_cl.py -c cl_dram_hbm_dma --mode xdma_shell
 
-# 4. Run on f2.6xlarge (after source ~/aws-fpga/sdk_setup.sh)
+# 4. Run on real f2.6xlarge (replace agfi-... with your built AGFI ID; terminate instance when done)
+source ~/aws-fpga/sdk_setup.sh
 sudo fpga-load-local-image -S 0 -I agfi-02a56e2a548e5a798
 sudo fpga-describe-local-image -S 0 -R -H
 sudo "$AWS_FPGA_REPO_DIR/developer_resources/runtime_ami_builder/scripts/install_xdma_driver.sh" -d 0xf001
@@ -121,22 +179,29 @@ sudo -E env PATH=$PATH python3 labs/lab8_aws_f2/host/run_on_f2_hbm.py --prompt "
 
 ## Results
 
-Verified on real AWS F2 hardware (`f2.6xlarge`, `us-west-2`, Vivado 2025.2, 2026-12-24; full report
-in [`docs/FINDINGS-2026-12-24-aws-f2-run.md`](../../docs/FINDINGS-2026-12-24-aws-f2-run.md)):
+Verified end-to-end on real AWS F2 hardware (`f2.6xlarge`, `us-west-2`, Vivado 2025.2, 2026-12-24;
+full logs in [`docs/FINDINGS-2026-12-24-aws-f2-run.md`](../../docs/FINDINGS-2026-12-24-aws-f2-run.md)):
 
-- **AFI / AGFI:** `afi-0ca21aca75fb2f4b5` / **`agfi-02a56e2a548e5a798`**
+- **AFI / AGFI (HLS track):** `afi-0ca21aca75fb2f4b5` / **`agfi-02a56e2a548e5a798`**
 - **DCP build (`r8a.4xlarge`, `--mode xdma_shell`):** `33m30s` (`79.4 MiB`), **0 `.VIOLATED`**
-  (`clk_main_a0` @ 250 MHz: WNS `+0.018 ns`; `clk_out1_cl_hbm_mmcm` @ 450 MHz: WNS `+0.048 ns`)
+  - `clk_main_a0` @ 250 MHz: **WNS `+0.018 ns`**, **WHS `+0.006 ns`**
+  - `clk_out1_cl_hbm_mmcm` @ 450 MHz: **WNS `+0.048 ns`**
 - **Post-synth CL usage (incl. HBM2 + DDR4 + SmartConnect):** 86,773 LUTs, 117,822 FFs,
   135 `RAMB36E2`, 10 `RAMB18E2`, 20 `DSP48E2`, 1 `HBM_TWO_STACK_INTF`
 - **AFI creation:** `19m28s`; **AFI load on `f2.6xlarge`:** `28.193 s` (`0x1d0f:0xf001`)
 
 | Verification target | Result |
 |---|---|
-| Local Mac (Verilator 5.054, 603 calls) | `TEST PASSED`, 0 mismatches, `1,228 cyc/call`, `dbg=0x00000000`, `1.06 s` |
+| Local Verilator (HLS track, 603 calls) | `TEST PASSED`, 0 mismatches, `1,228 cyc/call`, `dbg=0x00000000` (`1.07 s`) |
+| Local Verilator (`KERNEL=rtl`, 603 calls) | `TEST PASSED`, 0 mismatches, `1,109 cyc/call`, `dbg=0x00000000` (`0.34 s`) |
 | AWS `r8a.4xlarge` HDK `xsim` (2-stack HBM2 + XDMA BFM) | `TEST PASSED` (`14m00s`), `ID=0x4c4c4d38`, `PERF=202`, `y[0]=64` |
-| Local `akita-fpga-va` HDK `xsim` ($0) | `TEST PASSED` (`16m04s`), `ID=0x4c4c4d38`, `PERF=202`, `y[0]=64` |
+| Local x86 Linux HDK `xsim` (`akita-fpga-va`, $0) | `TEST PASSED` (`16m04s`), `ID=0x4c4c4d38`, `PERF=202`, `y[0]=64` |
 | **Real `f2.6xlarge` (verified)** | **603/603, 0 mismatches**, engine `329.9 µs/tok`, kernel wait `0.470 ms/tok`, H2D `0.267 ms`, C2H `0.477 ms`, wall **`2.434 ms/tok`** |
-| **Real `f2.6xlarge` (`--no-verify`)** | **603/603, 0 mismatches**, weights `0.08 ms`, engine `329.8 µs/tok`, kernel wait `0.480 ms/tok`, wall **`2.156 ms/tok`** |
+| **Real `f2.6xlarge` (`--no-verify`)** | **603/603, 0 mismatches**, weights `0.08 ms`, engine `329.8 µs/tok`, kernel wait `0.480 ms/tok`, H2D `0.319 ms`, C2H `0.439 ms`, wall **`2.156 ms/tok`** |
 
-Output matched golden bit for bit: `'ROMEO:\nWhy, then the pardon the strangled and the strains,\nAnd then'`.
+*(Note: the `KERNEL=rtl` / `--rtl` F2 path is verified bit-exact across all 603 calls in Verilator
+through the 128b → 512b bridge with 0 alignment/protocol errors; its VU47P DCP build and silicon
+run have not yet been executed on AWS.)*
+
+Generated text on real `f2.6xlarge` silicon matched golden bit for bit:
+`'ROMEO:\nWhy, then the pardon the strangled and the strains,\nAnd then'`.

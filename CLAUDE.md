@@ -58,8 +58,8 @@ labs/lab6_hls_gemv/run_hls.sh [csim|csynth|cosim|impl|package|all]   # Vitis HLS
 labs/lab6_hls_gemv/run_csim_gcc.sh    # same C++ with g++ + AMD's open ap_int headers, no Vitis
 labs/lab7_axi_kernel/run_rtl_sim.sh   # 603-call AXI4 simulation of hand-written RTL kernel (Verilator/xsim)
 labs/lab7_axi_kernel/run_hls.sh ...   # HLS kernel; MAX_CALLS (default 9) limits co-sim
-labs/lab8_aws_f2/run_sim.sh           # 128->512b bridge + Lab 7 kernel against 512b AXI4 HBM model
-extras/f2_axil_bram/run_sim.sh        # optional BAR0 AXI-Lite BRAM baseline (N_RUN default 27)
+labs/lab8_aws_f2/run_sim.sh           # 128->512b bridge + Lab 7 kernel (KERNEL=hls|rtl) vs. 512b HBM model
+extras/f2_axil_bram/run_sim.sh        # archived BAR0-only BRAM prototype (N_RUN default 27)
 pytest                                # optional cocotb tests (test_*_runner in labs/)
 ```
 
@@ -135,7 +135,7 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
   `lab5_timing/summarize.py` parses it.
 - Vitis HLS `.cfg` files: comments on their own lines, never trailing.
 - RTL must also pass Verilator lint (`-Wall`) and stay Yosys-compatible (no `parameter string`).
-- Docs are split into curriculum tutorials (`docs/00–05`, `docs/99-next-steps.md`), playbooks (`docs/PLAYBOOK-*`), and findings (`docs/FINDING-*`); cross-links use GitHub heading anchors. Keep them valid.
+- Docs are split into curriculum tutorials (`docs/00–07`, `docs/99-next-steps.md`), playbooks (`docs/PLAYBOOK-*`), and findings (`docs/FINDING-*`); cross-links use GitHub heading anchors. Keep them valid.
 - Lab READMEs (`labs/labN_*/README.md`): short tutorial first (overall design, new ideas/concepts with natural topic headings, code map — no run commands mixed in), then `---`, then `## How to run`, then `## Results`. No `## Exercises` section.
 - Prose: concise, technically precise, concrete numbers. Recompute any arithmetic (costs,
   throughput, bit widths) before writing it. AWS/AMD facts (prices, quotas, versions, licenses)

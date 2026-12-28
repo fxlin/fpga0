@@ -121,7 +121,8 @@ into 0 or 1.
 6. [docs/04-axi.md](docs/04-axi.md): the AXI on-chip bus (AXI4, AXI4-Lite, AXI4-Stream), before Labs 8–9
 7. [docs/05-hbm.md](docs/05-hbm.md): accessing HBM from an FPGA (U55C / AWS F2 and Alveo V80)
 8. [docs/06-fpga-timing.md](docs/06-fpga-timing.md): static timing analysis, Fmax ceilings, OOC vs. silicon, and clock domains
-9. [docs/99-next-steps.md](docs/99-next-steps.md): where to go after the course
+9. [docs/07-aws-f2.md](docs/07-aws-f2.md): AWS EC2 F2 shell architecture, AFIs, control vs. DMA data plane, and cloud vs. local FPGAs (before Lab 8)
+10. [docs/99-next-steps.md](docs/99-next-steps.md): where to go after the course
 
 Playbooks & findings:
 - Playbooks: [setup AMD tools](docs/PLAYBOOK-setup-amd-tools.md) · [AWS setup](docs/PLAYBOOK-aws-setup.md) · [buying hardware](docs/PLAYBOOK-buying-hardware.md)
@@ -137,7 +138,7 @@ Playbooks & findings:
 | [5](labs/lab5_timing/README.md) | critical paths, Fmax, scaling | timing reports, WNS, sweeps | 2 h |
 | [6](labs/lab6_hls_gemv/README.md) | same engine, higher level | Vitis HLS: csim, csynth, II, co-sim | 2 h |
 | [7](labs/lab7_axi_kernel/README.md) | production AXI4 HBM kernel (HLS & RTL) | m_axi, s_axi_control, DATAFLOW, Vitis/XRT on Alveo U50 | 3 h |
-| [8](labs/lab8_aws_f2/README.md) | U50 → AWS F2 HBM2 + XDMA, width bridge | AWS HDK `cl_dram_hbm_dma`, `xdma_shell`, AFI, runtime | 4 h + build waits |
+| [8](labs/lab8_aws_f2/README.md) | AWS F2 HBM2 streaming + host XDMA, 128→512b bridge | AWS HDK `cl_dram_hbm_dma`, `xdma_shell`, AFI, runtime | 4 h + build waits |
 | [9](labs/lab9_systolic_gemm/README.md) | 2D systolic array, wavefront skew/deskew, GEMM tiling | nearest-neighbor PEs, Fmax scaling vs. trees | 2 h |
 
 ## Layout
@@ -153,8 +154,8 @@ docs/aws/                IAM policy for the instances' role (used in PLAYBOOK-aw
 CLAUDE.md                context for Claude Code: commands, numerics contract, verification status
 labs/labN_*/rtl, tb/     hardware and its SystemVerilog testbench
 labs/lab7_axi_kernel/    production AXI4 HBM kernel (HLS + RTL tracks) + Alveo U50 XRT deployment
-labs/lab8_aws_f2/        AWS F2 HBM2 + XDMA CL integration (`cl_dram_hbm_dma`), 128→512b bridge, host driver
-extras/f2_axil_bram/     optional BAR0 AXI-Lite BRAM baseline (`7.67 ms/tok` vs. Lab 8's `2.156 ms/tok`)
+labs/lab8_aws_f2/        AWS F2 HBM2 streaming + XDMA CL (`cl_dram_hbm_dma`), 128→512b bridge, host driver
+extras/f2_axil_bram/     archived BAR0-only BRAM prototype (superseded by Lab 8 HBM2 + XDMA)
 extras/opensource_synth/ the Yosys + nextpnr synthesis lab from the first version of this course
 ```
 

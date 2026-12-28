@@ -265,7 +265,7 @@ module tb;
         end
 
         axil_read(12'h108, v);
-        $display("%0d GEMV calls through HLS+128->512 AXI4 bridge, %0d mismatches, perf=%.0f cyc/call, dbg=0x%08h",
+        $display("%0d GEMV calls through 128->512 AXI4 bridge, %0d mismatches, perf=%.0f cyc/call, dbg=0x%08h",
                  n_run, errors, real'(total_perf) / real'(n_run), v);
         if (errors == 0 && total_perf > 0) begin
             $display("TEST PASSED");

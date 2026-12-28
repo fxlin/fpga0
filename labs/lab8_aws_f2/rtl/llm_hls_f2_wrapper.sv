@@ -1,4 +1,4 @@
-// Wrapper adapting Vitis HLS llm_gemv_kernel (128-bit m_axi_gmem0 + gmem1, 7-bit s_axi_control)
+// Wrapper adapting Vitis HLS gemv_w4a8_kernel (128-bit m_axi_gmem0 + gmem1, 7-bit s_axi_control)
 // to AWS F2's cl_dram_hbm_dma interfaces (512-bit AXI4 master into cl_axi_sc_2x2_wrapper -> HBM2,
 // 32-bit AXI4-Lite slave from OCL BAR0).
 //
@@ -12,7 +12,7 @@
 //     response to the HLS kernel when the burst's WLAST completes.
 //
 // Register map (byte offsets relative to this wrapper's base; on F2 CL base is 0x1000):
-//   0x000..0x0FF : passthrough to llm_gemv_kernel s_axi_control (see control_s_axi.v)
+//   0x000..0x0FF : passthrough to gemv_w4a8_kernel s_axi_control (see control_s_axi.v)
 //   0x100 ID   (RO): 32'h4C4C_4D38 ("LLM8")
 //   0x104 PERF (RO): cycle count from ap_start write until interrupt (ap_done) rising edge
 //   0x108 DBG  (RO): {16'b0, wr_state[3:0], rd_err_cnt[3:0], r1_state[3:0], r0_state[3:0]}
@@ -107,7 +107,7 @@ module llm_hls_f2_wrapper (
     logic [127:0] g1_wdata, g1_rdata;
     logic [15:0]  g1_wstrb;
 
-    llm_gemv_kernel u_kernel (
+    gemv_w4a8_kernel u_kernel (
         .ap_clk               (clk),
         .ap_rst_n             (rst_n),
         .s_axi_control_AWVALID(k_awvalid),
