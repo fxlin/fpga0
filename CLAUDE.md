@@ -124,9 +124,9 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
   - **Real Alveo U50 (`akita-fpga-va`, Vitis 2022.1, 225 MHz, 2026-12-28) — `labs/lab9_hbm_gemv/u50/`:**
     4-PC 512-bit dense-packed RTL kernel (`gemv_hbm_kernel.xclbin`, `HBM[0..4]`, build `50m57s`,
     `WNS +0.055 ns`, `WHS +0.009 ns`, 0 failing endpoints; kernel-only `33,524` LUT / `16,944` FF /
-    `8` RAMB36 / `32` DSP48E2). **0 mismatches** across `256×4096` through `16384×8192`:
-    `4096×4096` in `215.9 µs` (**40.08 GB/s**), `16384×8192` in `1,496.3 µs` (**46.25 GB/s** incl.
-    XRT launch; ~48 GB/s pure HBM2 across 4 PCs = 83.4% of peak).
+    `8` RAMB36 / `32` DSP48E2). **0 mismatches** across `256×4096` through `229376×8192`:
+    `4096×4096` in `215.9 µs` (**40.08 GB/s**), `131072×8192` in `10.702 ms` (**51.73 GB/s**),
+    `229376×8192` (968.9 MB) in `18.574 ms` (**52.16 GB/s** = **90.6%** of 4-PC HBM2 peak).
   - **`akita-fpga-va` AWS HDK `xsim` offload:** all 4 Shell-BFM tests PASSED (`cl_llm` cold 81 s,
     `cl_labs_0_4` warm 20 s, `cl_llm` warm 20 s, `cl_llm_hbm` 2-stack HBM2+XDMA 16m04s vs 14m00s AWS).
 - **Never run:** Lab 7 cosim/package, Lab 8 Vitis csim/cosim/package, and `extras/u50_bitstream`

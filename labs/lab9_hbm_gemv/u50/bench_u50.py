@@ -38,6 +38,7 @@ def main() -> None:
     ap.add_argument("--N", type=int, default=4096)
     ap.add_argument("--K", type=int, default=4096)
     ap.add_argument("--G", type=int, default=128)
+    ap.add_argument("--tile", type=int, default=1, help="replicate the packed (N,K) matrix M times across HBM to benchmark large N without slow Python packing")
     ap.add_argument("--iters", type=int, default=20)
     args = ap.parse_args()
 
@@ -51,17 +52,23 @@ def main() -> None:
     xq, _ = quantize_act_int8(x_f)
     y_gold = gemv_w4a8_golden(q, m, xq, args.G)
 
-    rows_per_ch = args.N // C
+    M = args.tile
+    N_total = args.N * M
+    rows_base_ch = args.N // C
+    rows_per_ch = rows_base_ch * M
     ch_bytes: list[bytes] = []
-    w_beats_per_ch = 0
+    w_beats_base = 0
     for c in range(C):
-        r0 = c * rows_per_ch
-        beats = pack_channel_512b(q[r0:r0 + rows_per_ch], m[r0:r0 + rows_per_ch], args.G)
-        w_beats_per_ch = len(beats)
-        ch_bytes.append(b"".join(beats))
+        r0 = c * rows_base_ch
+        beats = pack_channel_512b(q[r0:r0 + rows_base_ch], m[r0:r0 + rows_base_ch], args.G)
+        w_beats_base = len(beats)
+        ch_bytes.append(b"".join(beats) * M)
+    w_beats_per_ch = w_beats_base * M
+    y_exp = (y_gold if M == 1 else np.concatenate(
+        [np.tile(y_gold[c * rows_base_ch:(c + 1) * rows_base_ch], M) for c in range(C)]))
 
     act_raw = b"".join(pack_act_512b(xq))
-    y_bytes = args.N * 8
+    y_bytes = N_total * 8
     total_w_bytes = w_beats_per_ch * C * 64
 
     dev = pyxrt.device(args.device)
@@ -84,8 +91,8 @@ def main() -> None:
     run.wait()
     bo_y.sync(pyxrt.xclBOSyncDirection.XCL_BO_SYNC_BO_FROM_DEVICE, y_bytes, 0)
     y_got = np.frombuffer(bo_y.read(y_bytes, 0), dtype=np.int64).copy()
-    mismatches = int(np.count_nonzero(y_got != y_gold))
-    print(f"Verify N={args.N} K={args.K} G={args.G}: mismatches={mismatches}")
+    mismatches = int(np.count_nonzero(y_got != y_exp))
+    print(f"Verify N={N_total} K={args.K} G={args.G}: mismatches={mismatches}")
     if mismatches:
         sys.exit(1)
 

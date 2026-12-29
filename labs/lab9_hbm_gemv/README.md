@@ -1,11 +1,11 @@
 # Lab 9 · Scaling BS=1 GEMV to real LLM dimensions and multi-PC HBM2
 
 **Goal:** scale Lab 3/7's W4A8 GEMV engine beyond tiny-LLM dimensions (`K ≤ 256`, 1 HBM channel,
-padded 8 bits/weight) to real batch-1 LLM projections (`K, N` = 4,096–16,384, `G = 128`) using
+padded 8 bits/weight) to real batch-1 LLM projections (`K, N` = 4,096–16,384+, `G = 128`) using
 **dense 512-bit interleaved-scale packing**, an **`R = 8` row-parallel BRAM bank per channel**, and
 **multi-PC row sharding across `C = 4` independent 512-bit HBM2 channels** (`512` MACs/cycle,
-**measured at 46.25 GB/s sustained across 4 HBM2 PCs on real Alveo U50 silicon** at 225 MHz —
-**80.3%** of the 4-PC 57.6 GB/s datasheet peak, including host launch/wait).
+**measured up to 52.16 GB/s sustained across 4 HBM2 PCs on real Alveo U50 silicon** at 225 MHz —
+**90.6%** of the 4-PC 57.6 GB/s datasheet peak, 0 mismatches).
 
 ## What changes from Lab 7/8's 1× and 4× kernels
 
@@ -20,7 +20,7 @@ Llama-scale layers at high HBM utilization:
 | **HBM weight channels (`C`)** | 1 PC (128b) | 1 PC (512b) | **`C = 4` parallel 512b PCs** (128x4 = 512 MAC lanes; scales to `C = 32`) |
 | **Activation buffer (`act_mem`)** | `16 × 128b` LUT RAM (`K ≤ 256`) | 4 × LUT RAM (`K ≤ 256`) | **`512 × 128b` BRAM** (`2 × RAMB36E2`/PC, **`K ≤ 8,192`**) |
 | **Beat counters** | 8-bit (`kb ≤ 255`) | 8-bit (`kb ≤ 255`) | **16-bit** (`K` up to `1M`, verified at `K = 4,096`) |
-| **Measured HBM2 BW (Alveo U50)** | ~2.5 GB/s payload | — | **`46.25 GB/s`** across 4 PCs @ 225 MHz (`80.3%` of 57.6 GB/s peak; `16384×8192`) |
+| **Measured HBM2 BW (Alveo U50)** | ~2.5 GB/s payload | — | **`52.16 GB/s`** across 4 PCs @ 225 MHz (**90.6%** of 57.6 GB/s peak; `229376×8192`) |
 
 fxl: one "gemv_row_bank" instance ---> 128 AMC lanes. consuming 128 weights per cycle
 ## Overall design
@@ -126,6 +126,7 @@ TOP=gemv_hbm_u50_top ./run_impl.sh     # full 4-PC 512-lane AXI4 kernel
 ./u50/build_u50_xclbin.sh
 source /opt/xilinx/xrt/setup.sh
 python3 u50/bench_u50.py --xclbin /data00/scratch/ido/u50_hbm_gemv/gemv_hbm_kernel.xclbin --N 4096 --K 4096 --G 128
+python3 u50/bench_u50.py --xclbin /data00/scratch/ido/u50_hbm_gemv/gemv_hbm_kernel.xclbin --N 1024 --K 8192 --tile 224 --G 128 --iters 10  # 969 MB large-N sweep
 ```
 
 ## Results
@@ -163,15 +164,20 @@ HBM2 PCs' `57.6 GB/s` peak at 225–250 MHz).
   - **DSP48E2:** `32` (**0.54%** of 5,952 — exact `4 PCs × 8 rows`)
 - **On-board bit-exact benchmarks (`u50/bench_u50.py`, weights resident in `HBM[0..3]`, 0 mismatches across every shape):**
 
-| Shape (`N × K`, `G = 128`) | Packed HBM read | Avg `krnl().wait()` | Effective BW (incl. XRT launch) | Mismatches |
-|---|---:|---:|---:|---:|
-| `256 × 4,096` (`1.05M` weights) | 0.54 MB | 79.9 µs | 6.77 GB/s *(~55 µs launch bound)* | **0** |
-| `4,096 × 4,096` (`16.78M` weights) | 8.65 MB | 215.9 µs | **40.08 GB/s** | **0** |
-| `8,192 × 4,096` (`33.55M` weights) | 17.30 MB | 412.4 µs | **41.95 GB/s** | **0** |
-| `4,096 × 8,192` (`33.55M` weights) | 17.30 MB | 401.0 µs | **43.14 GB/s** | **0** |
-| `16,384 × 8,192` (`134.2M` weights) | 69.21 MB | 1,496.3 µs | **46.25 GB/s** *(80.3% of 4-PC peak)* | **0** |
+| Shape (`N × K`, `G = 128`) | Packed HBM read | Avg `krnl().wait()` | Effective BW (incl. XRT launch) | % of 4-PC peak (`57.6 GB/s`) | Mismatches |
+|---|---:|---:|---:|---:|---:|
+| `256 × 4,096` (`1.05M` w) | 0.54 MB | 0.080 ms | 6.77 GB/s *(~55 µs launch bound)* | 11.8% | **0** |
+| `4,096 × 4,096` (`16.8M` w) | 8.65 MB | 0.216 ms | 40.08 GB/s | 69.6% | **0** |
+| `8,192 × 4,096` (`33.6M` w) | 17.30 MB | 0.412 ms | 41.95 GB/s | 72.8% | **0** |
+| `4,096 × 8,192` (`33.6M` w) | 17.30 MB | 0.401 ms | 43.14 GB/s | 74.9% | **0** |
+| `16,384 × 8,192` (`134M` w) | 69.21 MB | 1.496 ms | 46.25 GB/s | 80.3% | **0** |
+| `32,768 × 8,192` (`268M` w) | 138.41 MB | 2.895 ms | 47.80 GB/s | 83.0% | **0** |
+| `65,536 × 8,192` (`537M` w) | 276.82 MB | 5.492 ms | 50.40 GB/s | 87.5% | **0** |
+| `131,072 × 8,192` (`1.07B` w) | 553.65 MB | 10.702 ms | 51.73 GB/s | 89.8% | **0** |
+| **`229,376 × 8,192` (`1.88B` w)** | **968.88 MB** | **18.574 ms** | **52.16 GB/s** | **90.6%** | **0** |
 
-Post-run board thermals (`xbutil examine -r thermal`): **FPGA 55 °C, HBM 50 °C**. Subtracting
-XRT's ~55 µs kernel launch/wait overhead, sustained on-chip HBM2 bandwidth across the 4 PCs is
-**~48.0 GB/s** (**83.4%** of the 57.6 GB/s 4-PC datasheet peak) — **~18×** Lab 7's 1× U50 kernel
-while using <4% of the U50 fabric.
+As `N` grows and amortizes XRT's ~55 µs launch/wait overhead, sustained HBM2 bandwidth climbs to
+**52.16 GB/s** (**13.04 GB/s per PC**, **90.6%** of the 4-PC 57.6 GB/s datasheet peak — right at
+the HBM2 DRAM refresh + row-open ceiling) and **~20×** Lab 7's 1× U50 kernel while using `<4%` of
+U50 LUTs. Board thermals (`xbutil examine -r thermal`): **FPGA 55 °C / HBM 50 °C** on short runs,
+**FPGA 64 °C / HBM 59 °C** under sustained large-`N` streaming.
