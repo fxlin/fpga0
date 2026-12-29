@@ -124,6 +124,7 @@ module gemv_row_bank #(
 
     // ------------------------------------------------------------------ shared pipeline control flags
     logic m_valid, m_glast, m_rlast;
+    logic t_valid, t_glast, t_rlast;
     logic s2_valid, s2_glast, s2_rlast;
     logic s3_valid, s3_rlast;
     logic s4_valid, s4_rlast;
@@ -133,6 +134,9 @@ module gemv_row_bank #(
             m_valid  <= 1'b0;
             m_glast  <= 1'b0;
             m_rlast  <= 1'b0;
+            t_valid  <= 1'b0;
+            t_glast  <= 1'b0;
+            t_rlast  <= 1'b0;
             s2_valid <= 1'b0;
             s2_glast <= 1'b0;
             s2_rlast <= 1'b0;
@@ -144,9 +148,12 @@ module gemv_row_bank #(
             m_valid  <= s1_valid;
             m_glast  <= s1_glast;
             m_rlast  <= s1_rlast;
-            s2_valid <= m_valid;
-            s2_glast <= m_glast;
-            s2_rlast <= m_rlast;
+            t_valid  <= m_valid;
+            t_glast  <= m_glast;
+            t_rlast  <= m_rlast;
+            s2_valid <= t_valid;
+            s2_glast <= t_glast;
+            s2_rlast <= t_rlast;
             s3_valid <= s2_valid && s2_glast;
             s3_rlast <= s2_rlast;
             s4_valid <= s3_valid;
@@ -174,15 +181,37 @@ module gemv_row_bank #(
             end
         end
 
-        // S2b: balanced P-input adder tree
-        logic signed [TW-1:0] t [P];
+        // S2b-1: first half of balanced P-input adder tree (P -> P/4, max 2 CARRY8 levels)
+        localparam int HALF_L = LOGP / 2;
+        localparam int MID_N  = P >> HALF_L;
+        logic signed [TW-1:0] t1_comb [MID_N];
+        always_comb begin
+            logic signed [TW-1:0] tmp [P];
+            for (int p = 0; p < P; p++) tmp[p] = TW'($signed(prod_t[p]));
+            for (int l = 0; l < HALF_L; l++)
+                for (int i = 0; i < (P >> (l + 1)); i++)
+                    tmp[i] = tmp[2 * i] + tmp[2 * i + 1];
+            for (int i = 0; i < MID_N; i++) t1_comb[i] = tmp[i];
+        end
+
+        logic signed [TW-1:0] t1_q [MID_N];
+        logic [15:0]          t_scale;
+        always_ff @(posedge clk) begin
+            if (advance) begin
+                for (int i = 0; i < MID_N; i++) t1_q[i] <= t1_comb[i];
+                t_scale <= m_scale;
+            end
+        end
+
+        // S2b-2: second half of adder tree (MID_N -> 1, max 2 CARRY8 levels)
         logic signed [TW-1:0] tree_sum;
         always_comb begin
-            for (int p = 0; p < P; p++) t[p] = TW'($signed(prod_t[p]));
-            for (int l = 0; l < LOGP; l++)
-                for (int i = 0; i < (P >> (l + 1)); i++)
-                    t[i] = t[2 * i] + t[2 * i + 1];
-            tree_sum = t[0];
+            logic signed [TW-1:0] tmp2 [MID_N];
+            for (int i = 0; i < MID_N; i++) tmp2[i] = t1_q[i];
+            for (int l = 0; l < (LOGP - HALF_L); l++)
+                for (int i = 0; i < (MID_N >> (l + 1)); i++)
+                    tmp2[i] = tmp2[2 * i] + tmp2[2 * i + 1];
+            tree_sum = tmp2[0];
         end
 
         logic signed [TW-1:0] s2_sum;
@@ -190,7 +219,7 @@ module gemv_row_bank #(
         always_ff @(posedge clk) begin
             if (advance) begin
                 s2_sum   <= tree_sum;
-                s2_scale <= m_scale;
+                s2_scale <= t_scale;
             end
         end
 

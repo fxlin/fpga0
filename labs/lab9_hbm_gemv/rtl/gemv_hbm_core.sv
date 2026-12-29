@@ -459,34 +459,24 @@ module gemv_hbm_core #(
     logic [7:0]      yw_bl_q;           // beats in active burst (1..16)
     logic [7:0]      yw_rem_q;          // beats left in active burst
 
-    // Select next channel that has beats ready (either >= Y_MAX_BURST or all remaining beats)
+    // Check current round-robin channel yw_rr (1-way check per cycle -> short logic depth @ 250 MHz)
     logic            pick_valid;
-    logic [CH_W-1:0] pick_ch;
     logic [7:0]      pick_bl;
 
     always_comb begin
-        pick_valid = 1'b0;
-        pick_ch    = '0;
-        pick_bl    = 8'd0;
-        for (int k = 0; k < C; k++) begin
-            int idx;
-            logic [6:0] lim_4kb;
-            logic [7:0] avail_cap, left_cap, max_bl;
-            idx = (int'(yw_rr) + k) % C;
-            if (!pick_valid && (y_ch_left[idx] != 32'd0) && yf_valid[idx]) begin
-                // Flush when a full burst is buffered OR all remaining beats for this channel are buffered
-                if ((32'(yf_count[idx]) >= 32'(Y_MAX_BURST)) ||
-                    (32'(yf_count[idx]) >= y_ch_left[idx])) begin
-                    lim_4kb   = 7'd64 - {1'b0, y_ch_addr[idx][11:6]};
-                    left_cap  = (y_ch_left[idx] < 32'(Y_MAX_BURST)) ? y_ch_left[idx][7:0] : 8'(Y_MAX_BURST);
-                    avail_cap = (32'(yf_count[idx]) < 32'(Y_MAX_BURST)) ? 8'(yf_count[idx]) : 8'(Y_MAX_BURST);
-                    max_bl    = (left_cap < avail_cap) ? left_cap : avail_cap;
-                    pick_bl   = (max_bl < {1'b0, lim_4kb}) ? max_bl : {1'b0, lim_4kb};
-                    pick_ch   = idx[CH_W-1:0];
-                    pick_valid = 1'b1;
-                end
-            end
-        end
+        logic [6:0]  lim_4kb;
+        logic [7:0]  avail_cap, left_cap, max_bl;
+        logic [31:0] cur_left;
+        logic [Y_FIFO_AW:0] cur_cnt;
+        cur_left   = y_ch_left[yw_rr];
+        cur_cnt    = yf_count[yw_rr];
+        lim_4kb    = 7'd64 - {1'b0, y_ch_addr[yw_rr][11:6]};
+        left_cap   = (cur_left < 32'(Y_MAX_BURST)) ? cur_left[7:0] : 8'(Y_MAX_BURST);
+        avail_cap  = (32'(cur_cnt) < 32'(Y_MAX_BURST)) ? 8'(cur_cnt) : 8'(Y_MAX_BURST);
+        max_bl     = (left_cap < avail_cap) ? left_cap : avail_cap;
+        pick_bl    = (max_bl < {1'b0, lim_4kb}) ? max_bl : {1'b0, lim_4kb};
+        pick_valid = (cur_left != 32'd0) && yf_valid[yw_rr] &&
+                     ((32'(cur_cnt) >= 32'(Y_MAX_BURST)) || (32'(cur_cnt) >= cur_left));
     end
 
     logic all_y_written;
@@ -554,11 +544,13 @@ module gemv_hbm_core #(
                             if (all_y_written) begin
                                 state <= S_IDLE;
                             end else if (pick_valid) begin
-                                yw_ch    <= pick_ch;
+                                yw_ch    <= yw_rr;
                                 yw_bl_q  <= pick_bl;
                                 yw_rem_q <= pick_bl;
-                                yw_rr    <= (int'(pick_ch) + 1 == C) ? '0 : pick_ch + 1'b1;
+                                yw_rr    <= (int'(yw_rr) + 1 == C) ? '0 : yw_rr + 1'b1;
                                 yw_state <= YW_AW;
+                            end else begin
+                                yw_rr    <= (int'(yw_rr) + 1 == C) ? '0 : yw_rr + 1'b1;
                             end
                         end
                         YW_AW: begin

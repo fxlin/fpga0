@@ -127,6 +127,15 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
     `8` RAMB36 / `32` DSP48E2). **0 mismatches** across `256×4096` through `229376×8192`:
     `4096×4096` in `215.9 µs` (**40.08 GB/s**), `131072×8192` in `10.702 ms` (**51.73 GB/s**),
     `229376×8192` (968.9 MB) in `18.574 ms` (**52.16 GB/s** = **90.6%** of 4-PC HBM2 peak).
+  - **Real `f2.6xlarge` (VU47P, Vivado 2025.2, 250 MHz, 2026-12-29) — `labs/lab9_hbm_gemv/f2/`:**
+    5-port HBM2 `xdma_shell` CL (`PC15` I/O + `PC14..PC11` weights, `cl_lab9_hbm_smoke_test` passed
+    in HDK `xsim` in `16m24s` with 0 errors), **`afi-0352de4d7f40a3384`** /
+    **`agfi-03816399797120efc`** (build `54m44s`, `clk_main_a0` `WNS +0.038 ns`, 450 MHz HBM2
+    `WNS +0.005 ns`, `WHS +0.000 ns`, 0 failing endpoints; AFI `22m51s`, load `31.187 s`). **0
+    mismatches** and 0 AXI errors across all 10 shapes (`256×4096` through `458752×8192` = 1.94 GB,
+    `Vccint` `8–10 W`): `4096×4096` in `158 µs` HW / `163 µs` wall (**54.81 / 53.16 GB/s**),
+    `229376×8192` in `17.305 ms` (**55.99 GB/s**), `458752×8192` (3.76B weights, 1,937.8 MB) in
+    `34.603 ms` HW / `34.609 ms` wall (**56.00 / 55.99 GB/s** = **97.2%** of 4-PC 57.6 GB/s peak).
   - **`akita-fpga-va` AWS HDK `xsim` offload:** all 4 Shell-BFM tests PASSED (`cl_llm` cold 81 s,
     `cl_labs_0_4` warm 20 s, `cl_llm` warm 20 s, `cl_llm_hbm` 2-stack HBM2+XDMA 16m04s vs 14m00s AWS).
 - **Never run:** Lab 7 cosim/package, Lab 8 Vitis csim/cosim/package, and `extras/u50_bitstream`

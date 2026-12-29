@@ -31,6 +31,8 @@ module axi_rd_dma_512 #(
     input  logic [511:0] m_axi_rdata
 );
     localparam int FW = $clog2(FIFO_DEPTH);
+    wire _unused_base = &{1'b0, base_addr[5:0]};
+    wire _unused_addr_lo = &{1'b0, base_addr[5:0]};
 
     // 512-bit data FIFO (inferred as BRAM/URAM when depth >= 64)
     logic [511:0]  fifo_mem [FIFO_DEPTH];
