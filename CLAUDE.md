@@ -61,6 +61,8 @@ labs/lab7_axi_kernel/run_csim_4x_gcc.sh # 603-call g++ csim of 4x row-parallel 5
 labs/lab7_axi_kernel/run_hls.sh ...   # HLS kernel; MAX_CALLS (default 9) limits co-sim
 labs/lab8_aws_f2/run_sim.sh           # 128->512b bridge + Lab 7 1x kernel (KERNEL=hls|rtl) vs. 512b HBM model
 labs/lab8_aws_f2/run_sim_4x.sh        # bridgeless 512b F2 wrapper + Lab 7 4x RTL kernel (603 calls)
+labs/lab9_hbm_gemv/run_sim.sh         # 4-PC 512b dense-packed HBM GEMV (LARGE=1 adds 4096x4096 Llama proj)
+labs/lab10_systolic_gemm/run_sim.sh   # NxN weight-stationary systolic GEMM (GENERICS="N=8")
 extras/f2_axil_bram/run_sim.sh        # archived BAR0-only BRAM prototype (N_RUN default 27)
 pytest                                # optional cocotb tests (test_*_runner in labs/)
 ```
@@ -119,6 +121,12 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
     exact same 33 Lab 8 HLS Verilog files (build 46m21s, WNS `+0.055 ns`). **603/603 GEMV calls,
     0 mismatches**, kernel wait `0.618 ms/tok` pure (`68.7 µs/call`), wall `1.689 ms/tok` pure /
     `2.066 ms/tok` verified.
+  - **Real Alveo U50 (`akita-fpga-va`, Vitis 2022.1, 225 MHz, 2026-12-28) — `labs/lab9_hbm_gemv/u50/`:**
+    4-PC 512-bit dense-packed RTL kernel (`gemv_hbm_kernel.xclbin`, `HBM[0..4]`, build `50m57s`,
+    `WNS +0.055 ns`, `WHS +0.009 ns`, 0 failing endpoints; kernel-only `33,524` LUT / `16,944` FF /
+    `8` RAMB36 / `32` DSP48E2). **0 mismatches** across `256×4096` through `16384×8192`:
+    `4096×4096` in `215.9 µs` (**40.08 GB/s**), `16384×8192` in `1,496.3 µs` (**46.25 GB/s** incl.
+    XRT launch; ~48 GB/s pure HBM2 across 4 PCs = 83.4% of peak).
   - **`akita-fpga-va` AWS HDK `xsim` offload:** all 4 Shell-BFM tests PASSED (`cl_llm` cold 81 s,
     `cl_labs_0_4` warm 20 s, `cl_llm` warm 20 s, `cl_llm_hbm` 2-stack HBM2+XDMA 16m04s vs 14m00s AWS).
 - **Never run:** Lab 7 cosim/package, Lab 8 Vitis csim/cosim/package, and `extras/u50_bitstream`

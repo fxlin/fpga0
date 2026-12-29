@@ -87,7 +87,7 @@ The workload determines the microarchitecture:
 | Architecture | Where in this course | Compute per cycle | Edge I/O per cycle | Critical path as size grows | Best regime |
 |---|---|---:|---:|---|---|
 | **1D streaming GEMV + adder tree** | Labs 2–3, 6 | $P$ MACs | $P$ weights (streamed) | Grows: $\log_2 P$ tree + wide routing fan-out | Batch-1 decode (`B = 1`, bandwidth-bound) |
-| **2D weight-stationary systolic array** | [Lab 9](../labs/lab9_systolic_gemm/README.md) | $N^2$ MACs | $N$ acts + $N$ outputs | Constant: 1 local MAC + 1 registered neighbor hop | Prefill & batched decode (`B ≫ 1`, compute-bound) |
+| **2D weight-stationary systolic array** | [Lab 10](../labs/lab10_systolic_gemm/README.md) | $N^2$ MACs | $N$ acts + $N$ outputs | Constant: 1 local MAC + 1 registered neighbor hop | Prefill & batched decode (`B ≫ 1`, compute-bound) |
 
 In a 2D weight-stationary array, an $N \times N$ grid of processing elements holds stationary
 weights while activations march left-to-right and partial sums cascade top-to-bottom along

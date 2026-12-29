@@ -13,7 +13,7 @@ Architectural extensions, production FPGA skills, hardware options, and referenc
    attention on chip, driven by a small on-chip command list so only one token ID crosses PCIe per
    decode step.
 4. **Prefill & batched decode via systolic arrays (Lab 9).** Scale
-   [`labs/lab9_systolic_gemm`](../labs/lab9_systolic_gemm/README.md) with `DSP48E2` packing
+   [`labs/lab10_systolic_gemm`](../labs/lab10_systolic_gemm/README.md) with `DSP48E2` packing
    ([FINDING-u55c-dsp-tutorial.md](FINDING-u55c-dsp-tutorial.md)) and double-buffered weight shadow registers so
    weight loading overlaps completely with compute.
 

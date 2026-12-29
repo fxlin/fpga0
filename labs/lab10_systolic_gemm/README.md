@@ -1,4 +1,4 @@
-# Lab 9 · Systolic array GEMM: scaling compute for prefill and batching
+# Lab 10 · Systolic array GEMM: scaling compute for prefill and batching
 
 **Goal:** build a parameterized $N \times N$ **weight-stationary systolic array** (the core
 architecture behind Google TPUs and compute-bound FPGA matrix engines) and contrast it with Lab 3's
@@ -103,7 +103,7 @@ inputs must enter as a **diagonal wavefront**:
 GENERICS="N=8" ./run_sim.sh       # N=8 (64 PEs)
 ./run_impl.sh                     # Vivado OOC synth + P&R for N=4 (default 4.0 ns)
 N=8 ./run_impl.sh                 # Vivado OOC synth + P&R for N=8 (compare Fmax scaling vs Lab 6)
-pytest labs/lab9_systolic_gemm   # optional cocotb suite for N=4 and N=8 (from repo root)
+pytest labs/lab10_systolic_gemm   # optional cocotb suite for N=4 and N=8 (from repo root)
 ```
 
 ## Results

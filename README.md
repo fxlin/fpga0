@@ -17,8 +17,9 @@ Part B · HLS & Production AXI4 Kernel (Alveo U50)
   Lab 7  AXI4 HBM kernel  production m_axi + s_axi_control kernel (HLS & RTL), replay 603-call LLM on Alveo U50
 Part C · Cloud FPGA on AWS F2
   Lab 8  AWS F2 HBM2      port Lab 7's U50 kernel to F2 xdma_shell (16 GiB HBM2 + XDMA), AFI, Python host
-Part D · Scaling compute for prefill & batching
-  Lab 9  systolic GEMM    N×N weight-stationary systolic array, skew/deskew wavefronts, tiling
+Part D · Scaling up: multi-PC HBM decode & systolic prefill
+  Lab 9  scaled HBM GEMV  dense 512b packing (4.125 b/w), 8×P=16 row bank, BRAM K<=8192, 4-PC HBM2
+  Lab 10 systolic GEMM    N×N weight-stationary systolic array, skew/deskew wavefronts, tiling
 ```
 
 The tiny LLM (115K parameters, trained on Shakespeare) generates
@@ -139,7 +140,8 @@ Playbooks & findings:
 | [6](labs/lab6_hls_gemv/README.md) | same engine, higher level | Vitis HLS: csim, csynth, II, co-sim | 2 h |
 | [7](labs/lab7_axi_kernel/README.md) | production AXI4 HBM kernel (HLS & RTL) | m_axi, s_axi_control, DATAFLOW, Vitis/XRT on Alveo U50 | 3 h |
 | [8](labs/lab8_aws_f2/README.md) | AWS F2 HBM2 streaming + host XDMA, 128→512b bridge | AWS HDK `cl_dram_hbm_dma`, `xdma_shell`, AFI, runtime | 4 h + build waits |
-| [9](labs/lab9_systolic_gemm/README.md) | 2D systolic array, wavefront skew/deskew, GEMM tiling | nearest-neighbor PEs, Fmax scaling vs. trees | 2 h |
+| [9](labs/lab9_hbm_gemv/README.md) | dense 512b packing (4.125 b/w), `8×16` BRAM row bank, 4-PC HBM2 sharding (`K ≤ 8192`) | reusable 512b AXI4 DMA, 1-to-1 `HBM[0..4]` U50 link | 3 h |
+| [10](labs/lab10_systolic_gemm/README.md) | 2D systolic array, wavefront skew/deskew, GEMM tiling | nearest-neighbor PEs, Fmax scaling vs. trees | 2 h |
 
 ## Layout
 
@@ -155,6 +157,8 @@ CLAUDE.md                context for Claude Code: commands, numerics contract, v
 labs/labN_*/rtl, tb/     hardware and its SystemVerilog testbench
 labs/lab7_axi_kernel/    production AXI4 HBM kernel (HLS + RTL tracks) + Alveo U50 XRT deployment
 labs/lab8_aws_f2/        AWS F2 HBM2 streaming + XDMA CL (`cl_dram_hbm_dma`), 128→512b bridge, host driver
+labs/lab9_hbm_gemv/      scaled-up BS=1 GEMV: dense 512b interleaved scales, 8×16 BRAM row bank, 4-PC HBM2
+labs/lab10_systolic_gemm/ 2D weight-stationary systolic GEMM array for prefill/batching
 extras/f2_axil_bram/     archived BAR0-only BRAM prototype (superseded by Lab 8 HBM2 + XDMA)
 extras/opensource_synth/ the Yosys + nextpnr synthesis lab from the first version of this course
 ```
