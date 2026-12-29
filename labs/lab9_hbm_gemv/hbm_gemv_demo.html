@@ -1,0 +1,2185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 9 · Multi-PC HBM2 W4A8 GEMV Interactive Pipeline</title>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --warning: #d97706;
+      --success: #059669;
+      --error: #dc2626;
+      --chart-1: #2563eb;
+      --chart-2: #0d9488;
+      --chart-3: #e11d48;
+      --chart-4: #7c3aed;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --background: #0b1120;
+        --card: #111827;
+        --border: #334155;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --warning: #f59e0b;
+        --success: #10b981;
+        --error: #ef4444;
+        --chart-1: #60a5fa;
+        --chart-2: #2dd4bf;
+        --chart-3: #fb7185;
+        --chart-4: #a78bfa;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --background: #0b1120;
+      --card: #111827;
+      --border: #334155;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --warning: #f59e0b;
+      --success: #10b981;
+      --error: #ef4444;
+      --chart-1: #60a5fa;
+      --chart-2: #2dd4bf;
+      --chart-3: #fb7185;
+      --chart-4: #a78bfa;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      background: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, select, input { font-family: inherit; color: inherit; }
+    button { background: transparent; border: none; cursor: pointer; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    h1, h2, h3, p { margin: 0; }
+    input[type="range"] { accent-color: var(--primary); }
+    input[type="checkbox"] { accent-color: var(--primary); }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Self-contained utility classes (zero external CDN required) */
+    .hidden { display: none !important; }
+    .inline-block { display: inline-block; }
+    .flex { display: flex; }
+    .flex-col { flex-direction: column; }
+    .flex-wrap { flex-wrap: wrap; }
+    .items-center { align-items: center; }
+    .items-end { align-items: flex-end; }
+    .justify-between { justify-content: space-between; }
+    .justify-center { justify-content: center; }
+    .self-center { align-self: center; }
+    .shrink-0 { flex-shrink: 0; }
+
+    .grid { display: grid; }
+    .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .grid-cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .grid-cols-7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    .grid-cols-8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+    .grid-cols-16 { grid-template-columns: repeat(16, minmax(0, 1fr)); }
+
+    .gap-0\.5 { gap: 2px; }
+    .gap-1 { gap: 4px; }
+    .gap-1\.5 { gap: 6px; }
+    .gap-2 { gap: 8px; }
+    .gap-2\.5 { gap: 10px; }
+    .gap-3 { gap: 12px; }
+    .gap-3\.5 { gap: 14px; }
+    .gap-4 { gap: 16px; }
+    .gap-x-3\.5 { column-gap: 14px; }
+    .gap-x-4 { column-gap: 16px; }
+    .gap-y-1 { row-gap: 4px; }
+
+    .space-y-1 > * + * { margin-top: 4px; }
+    .space-y-1\.5 > * + * { margin-top: 6px; }
+    .space-y-2 > * + * { margin-top: 8px; }
+    .space-y-2\.5 > * + * { margin-top: 10px; }
+    .space-y-3 > * + * { margin-top: 12px; }
+    .space-y-3\.5 > * + * { margin-top: 14px; }
+    .space-y-4 > * + * { margin-top: 16px; }
+
+    .max-w-7xl { max-width: 80rem; }
+    .mx-auto { margin-left: auto; margin-right: auto; }
+    .my-1 { margin-top: 4px; margin-bottom: 4px; }
+    .mt-0\.5 { margin-top: 2px; }
+    .mt-1 { margin-top: 4px; }
+    .mb-0\.5 { margin-bottom: 2px; }
+    .mb-1 { margin-bottom: 4px; }
+    .ml-1 { margin-left: 4px; }
+    .mr-1 { margin-right: 4px; }
+
+    .p-1 { padding: 4px; }
+    .p-1\.5 { padding: 6px; }
+    .p-2 { padding: 8px; }
+    .p-2\.5 { padding: 10px; }
+    .p-3 { padding: 12px; }
+    .p-4 { padding: 16px; }
+    .px-0\.5 { padding-left: 2px; padding-right: 2px; }
+    .px-1 { padding-left: 4px; padding-right: 4px; }
+    .px-1\.5 { padding-left: 6px; padding-right: 6px; }
+    .px-2 { padding-left: 8px; padding-right: 8px; }
+    .px-2\.5 { padding-left: 10px; padding-right: 10px; }
+    .px-3 { padding-left: 12px; padding-right: 12px; }
+    .px-3\.5 { padding-left: 14px; padding-right: 14px; }
+    .py-0\.5 { padding-top: 2px; padding-bottom: 2px; }
+    .py-1 { padding-top: 4px; padding-bottom: 4px; }
+    .py-1\.5 { padding-top: 6px; padding-bottom: 6px; }
+    .py-3 { padding-top: 12px; padding-bottom: 12px; }
+    .pt-1 { padding-top: 4px; }
+    .pt-1\.5 { padding-top: 6px; }
+    .pt-2 { padding-top: 8px; }
+    .pt-3 { padding-top: 12px; }
+    .pb-0\.5 { padding-bottom: 2px; }
+    .pb-1 { padding-bottom: 4px; }
+    .pb-2 { padding-bottom: 8px; }
+    .pr-1\.5 { padding-right: 6px; }
+
+    .w-0\.5 { width: 2px; }
+    .w-2\.5 { width: 10px; }
+    .w-3 { width: 12px; }
+    .w-7 { width: 28px; }
+    .w-11 { width: 44px; }
+    .w-14 { width: 56px; }
+    .w-16 { width: 64px; }
+    .w-24 { width: 96px; }
+    .w-32 { width: 128px; }
+    .w-full { width: 100%; }
+    .min-w-0 { min-width: 0; }
+    .min-w-\[420px\] { min-width: 420px; }
+    .min-w-\[680px\] { min-width: 680px; }
+    .min-w-\[820px\] { min-width: 820px; }
+    .min-w-\[920px\] { min-width: 920px; }
+
+    .h-2 { height: 8px; }
+    .h-2\.5 { height: 10px; }
+    .h-3 { height: 12px; }
+    .h-full { height: 100%; }
+
+    .relative { position: relative; }
+    .absolute { position: absolute; }
+    .inset-y-0 { top: 0; bottom: 0; }
+    .left-0 { left: 0; }
+
+    .overflow-hidden { overflow: hidden; }
+    .overflow-x-auto { overflow-x: auto; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .select-none { user-select: none; }
+    .cursor-pointer { cursor: pointer; }
+
+    .text-xs { font-size: 12px; line-height: 1.35; }
+    .text-sm { font-size: 14px; line-height: 1.4; }
+    .text-base { font-size: 16px; line-height: 1.4; }
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .font-normal { font-weight: 400; }
+    .font-medium { font-weight: 500; }
+    .font-semibold { font-weight: 600; }
+    .font-bold { font-weight: 700; }
+    .uppercase { text-transform: uppercase; }
+    .underline { text-decoration: underline; }
+    .tracking-tight { letter-spacing: -0.015em; }
+    .tracking-wide { letter-spacing: 0.04em; }
+    .leading-tight { line-height: 1.25; }
+    .leading-relaxed { line-height: 1.55; }
+
+    .opacity-30 { opacity: 0.3; }
+    .opacity-40 { opacity: 0.4; }
+    .opacity-50 { opacity: 0.5; }
+    .opacity-60 { opacity: 0.6; }
+    .opacity-70 { opacity: 0.7; }
+    .opacity-80 { opacity: 0.8; }
+
+    .rounded-sm { border-radius: 2px; }
+    .rounded { border-radius: 5px; }
+    .rounded-lg { border-radius: 8px; }
+    .rounded-full { border-radius: 9999px; }
+
+    .border { border: 1px solid var(--border); }
+    .border-t { border-top: 1px solid var(--border); }
+    .border-b { border-bottom: 1px solid var(--border); }
+    .border-b-2 { border-bottom: 2px solid currentColor; }
+
+    .bg-\[var\(--background\)\] { background-color: var(--background); }
+    .bg-\[var\(--card\)\] { background-color: var(--card); }
+    .bg-\[var\(--primary\)\] { background-color: var(--primary); }
+    .bg-\[var\(--foreground\)\] { background-color: var(--foreground); }
+    .border-\[var\(--border\)\] { border-color: var(--border); }
+    .border-\[var\(--primary\)\] { border-color: var(--primary); }
+    .border-\[var\(--success\)\] { border-color: var(--success); }
+    .text-\[var\(--foreground\)\] { color: var(--foreground); }
+    .text-\[var\(--muted-foreground\)\] { color: var(--muted-foreground); }
+    .text-\[var\(--primary\)\] { color: var(--primary); }
+    .text-\[var\(--primary-foreground\)\] { color: var(--primary-foreground); }
+    .text-\[var\(--success\)\] { color: var(--success); }
+    .text-\[var\(--error\)\] { color: var(--error); }
+
+    .hover\:border-\[var\(--primary\)\]:hover { border-color: var(--primary); }
+    .hover\:border-\[var\(--error\)\]:hover { border-color: var(--error); }
+    .hover\:opacity-80:hover { opacity: 0.8; }
+    .hover\:opacity-90:hover { opacity: 0.9; }
+
+    @media (min-width: 640px) {
+      .sm\:p-4 { padding: 16px; }
+      .sm\:px-5 { padding-left: 20px; padding-right: 20px; }
+    }
+    @media (min-width: 1024px) {
+      .lg\:grid-cols-12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+      .lg\:col-span-2 { grid-column: span 2 / span 2; }
+      .lg\:col-span-3 { grid-column: span 3 / span 3; }
+      .lg\:col-span-4 { grid-column: span 4 / span 4; }
+      .lg\:col-span-5 { grid-column: span 5 / span 5; }
+      .lg\:col-span-6 { grid-column: span 6 / span 6; }
+      .lg\:col-span-7 { grid-column: span 7 / span 7; }
+      .lg\:col-span-8 { grid-column: span 8 / span 8; }
+    }
+
+    /* Component styles */
+    .tab-btn {
+      border-bottom: 2px solid transparent;
+      color: var(--muted-foreground);
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .tab-btn.active {
+      color: var(--foreground);
+      border-bottom-color: var(--primary);
+      font-weight: 600;
+    }
+    .stage-pill {
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .bank-card {
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+    }
+    .bank-card.selected {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1px var(--primary);
+    }
+    .pipe-cell {
+      width: 14px;
+      height: 18px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .mac-cell {
+      cursor: pointer;
+      transition: border-color 0.1s;
+    }
+    .mac-cell:hover { border-color: var(--primary) !important; }
+    .mac-cell.mac-sel { outline: 2px solid var(--primary); outline-offset: -1px; }
+
+    /* Semantic status chips */
+    .chip-scale  { background: color-mix(in srgb, var(--warning) 22%, transparent); border: 1px solid var(--warning); color: var(--foreground); }
+    .chip-weight { background: color-mix(in srgb, var(--chart-1) 20%, transparent); border: 1px solid var(--chart-1); color: var(--foreground); }
+    .chip-glast  { background: color-mix(in srgb, var(--chart-4) 24%, transparent); border: 1px solid var(--chart-4); color: var(--foreground); }
+    .chip-rlast  { background: color-mix(in srgb, var(--success) 24%, transparent); border: 1px solid var(--success); color: var(--foreground); }
+    .chip-stall  { background: color-mix(in srgb, var(--error) 24%, transparent); border: 1px solid var(--error); color: var(--foreground); }
+    .chip-act    { background: color-mix(in srgb, var(--chart-2) 22%, transparent); border: 1px solid var(--chart-2); color: var(--foreground); }
+    .chip-idle   { background: color-mix(in srgb, var(--border) 35%, transparent); border: 1px solid var(--border); color: var(--muted-foreground); }
+
+    /* 4 Quant Group theme colors matching hbm_512b_layout.svg (g0 amber, g1 teal, g2 blue, g3 purple) */
+    .grp-0-soft   { background: color-mix(in srgb, var(--warning) 10%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); color: var(--foreground); }
+    .grp-0-med    { background: color-mix(in srgb, var(--warning) 24%, transparent); border: 1px solid var(--warning); color: var(--foreground); }
+    .grp-0-strong { background: color-mix(in srgb, var(--warning) 40%, transparent); border: 1.5px solid var(--warning); color: var(--foreground); }
+    .grp-0-text   { color: var(--warning); }
+
+    .grp-1-soft   { background: color-mix(in srgb, var(--chart-2) 10%, transparent); border: 1px solid color-mix(in srgb, var(--chart-2) 45%, transparent); color: var(--foreground); }
+    .grp-1-med    { background: color-mix(in srgb, var(--chart-2) 24%, transparent); border: 1px solid var(--chart-2); color: var(--foreground); }
+    .grp-1-strong { background: color-mix(in srgb, var(--chart-2) 40%, transparent); border: 1.5px solid var(--chart-2); color: var(--foreground); }
+    .grp-1-text   { color: var(--chart-2); }
+
+    .grp-2-soft   { background: color-mix(in srgb, var(--chart-1) 10%, transparent); border: 1px solid color-mix(in srgb, var(--chart-1) 45%, transparent); color: var(--foreground); }
+    .grp-2-med    { background: color-mix(in srgb, var(--chart-1) 24%, transparent); border: 1px solid var(--chart-1); color: var(--foreground); }
+    .grp-2-strong { background: color-mix(in srgb, var(--chart-1) 40%, transparent); border: 1.5px solid var(--chart-1); color: var(--foreground); }
+    .grp-2-text   { color: var(--chart-1); }
+
+    .grp-3-soft   { background: color-mix(in srgb, var(--chart-4) 10%, transparent); border: 1px solid color-mix(in srgb, var(--chart-4) 45%, transparent); color: var(--foreground); }
+    .grp-3-med    { background: color-mix(in srgb, var(--chart-4) 24%, transparent); border: 1px solid var(--chart-4); color: var(--foreground); }
+    .grp-3-strong { background: color-mix(in srgb, var(--chart-4) 40%, transparent); border: 1.5px solid var(--chart-4); color: var(--foreground); }
+    .grp-3-text   { color: var(--chart-4); }
+
+    .row-hl {
+      background: color-mix(in srgb, var(--warning) 10%, transparent);
+      outline: 1.5px solid color-mix(in srgb, var(--warning) 65%, transparent);
+      border-radius: 6px;
+    }
+
+    .dot-scale  { background: var(--warning); }
+    .dot-weight { background: var(--chart-1); }
+    .dot-glast  { background: var(--chart-4); }
+    .dot-rlast  { background: var(--success); }
+    .dot-stall  { background: var(--error); }
+    .dot-act    { background: var(--chart-2); }
+    .dot-write  { background: var(--chart-3); }
+    .dot-idle   { background: color-mix(in srgb, var(--border) 60%, transparent); }
+
+    .mac-pip {
+      height: 8px;
+      border-radius: 1.5px;
+    }
+    .col-active-m {
+      box-shadow: 0 0 0 2px var(--primary);
+      border-radius: 5px;
+    }
+    .col-active-scale {
+      box-shadow: 0 0 0 2px var(--warning);
+      border-radius: 5px;
+    }
+    .col-active-dsp {
+      box-shadow: 0 0 0 2px var(--success);
+      border-radius: 5px;
+    }
+    .beat-done {
+      opacity: 0.55;
+    }
+  </style>
+</head>
+<body>
+  <div class="max-w-7xl mx-auto px-3 sm:px-5 py-3 space-y-3.5">
+
+    <!-- Compact Header + Tabs -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
+        <h1 class="text-base font-semibold tracking-tight">Lab 9 · Multi-PC HBM2 W4A8 GEMV</h1>
+        <span id="fsmBadge" class="mono text-xs px-2 py-0.5 rounded-full chip-idle font-semibold">S_IDLE</span>
+        <span id="targetBadge" class="mono text-xs px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">AWS F2 · 250 MHz</span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-4 text-xs">
+        <div class="flex items-center gap-4">
+          <button class="tab-btn active pb-1 px-0.5" data-tab="sim">Pipeline &amp; Engine</button>
+          <button class="tab-btn pb-1 px-0.5" data-tab="packing">512b Packing &amp; Scaling</button>
+          <button class="tab-btn pb-1 px-0.5" data-tab="silicon">F2 vs U50 Silicon</button>
+        </div>
+        <select id="targetSelect" class="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--foreground)]">
+          <option value="f2" selected>AWS F2 (250 MHz)</option>
+          <option value="u50">Alveo U50 (225 MHz)</option>
+        </select>
+        <button id="btnTheme" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs" title="Toggle light / dark theme">◐ Theme</button>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: PIPELINE & ENGINE                                            -->
+    <!-- Order: 1) gemv_row_bank + SVG Quant-Group & 128 MAC Lanes (TOP)     -->
+    <!--        2) Controls fwd/bwd + telemetry (RIGHT BELOW)                -->
+    <!--        3) 512b Wire Inspector + Timeline (MIDDLE)                   -->
+    <!--        4) HBM Channels, DMAs, Y-FIFOs & RR Writer (VERY BOTTOM)     -->
+    <!-- =================================================================== -->
+    <div id="tab-sim" class="space-y-3.5">
+
+      <!-- ================================================================= -->
+      <!-- 1. TOP: gemv_row_bank (SVG Quant-Group Layout + 128 MAC Lanes)    -->
+      <!-- ================================================================= -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 sm:p-4 space-y-3">
+        <!-- Bank header + CH selector + view toggle + status badges -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-sm font-semibold">
+              <span id="inspBankTitle" class="mono text-[var(--primary)]">gemv_row_bank [CH 0]</span>
+              <span class="font-normal text-[var(--muted-foreground)]">· 8 rows × 16 lanes = 128 MACs/cyc</span>
+            </h2>
+            <div class="flex items-center gap-1 text-xs" id="bankSelectorPills">
+              <button data-selbank="0" class="bank-pill px-2 py-0.5 rounded border mono border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">CH0</button>
+              <button data-selbank="1" class="bank-pill px-2 py-0.5 rounded border mono border-[var(--border)] bg-[var(--background)]">CH1</button>
+              <button data-selbank="2" class="bank-pill px-2 py-0.5 rounded border mono border-[var(--border)] bg-[var(--background)]">CH2</button>
+              <button data-selbank="3" class="bank-pill px-2 py-0.5 rounded border mono border-[var(--border)] bg-[var(--background)]">CH3</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <div class="flex items-center rounded border border-[var(--border)] overflow-hidden bg-[var(--background)]">
+              <button id="btnModeSvg" class="px-2 py-0.5 font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">Quant Groups + 128 MACs (SVG)</button>
+              <button id="btnModeMatrix" class="px-2 py-0.5 text-[var(--muted-foreground)]">8×16 Numeric Matrix</button>
+            </div>
+            <span id="inspTileBadge" class="mono px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">tile 0/4</span>
+            <span id="inspAdvanceBadge" class="mono px-2 py-0.5 rounded chip-rlast">advance=1</span>
+            <span id="inspExpectBadge" class="mono px-2 py-0.5 rounded chip-scale">expect_scale=1</span>
+          </div>
+        </div>
+
+        <!-- 7-Stage Pipeline Strip -->
+        <div class="overflow-x-auto pb-0.5">
+          <div id="pipelineStages" class="grid grid-cols-7 gap-2 min-w-[680px]"></div>
+        </div>
+
+        <!-- VIEW A (DEFAULT): hbm_512b_layout.svg-Style Quant-Group & 128 MAC Lane Stream View -->
+        <div id="viewSvgWrap" class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="text-[var(--muted-foreground)]">
+              <strong class="text-[var(--foreground)]">Horizontal = 1 weight row across k (quant groups g0..g3)</strong> ·
+              <strong class="text-[var(--foreground)]">Vertical = 1 × 512b beat = 128 MAC lanes (8×16)</strong> sharing <span class="mono text-[var(--foreground)]">act_mem[b] ↑</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="svgChunkLabel" class="mono text-[var(--foreground)] font-semibold">Chunk g0..g3</span>
+              <button id="btnAutoGrp" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs hidden" title="Return to auto-following the active quant group">Auto-follow group</button>
+            </div>
+          </div>
+
+          <div id="loadPhaseBanner" class="hidden p-2 rounded border border-[var(--border)] bg-[var(--card)] flex flex-wrap items-center justify-between gap-2 text-xs mono">
+            <span id="loadPhaseText">Phase 1 (S_LOAD_ACT): loading act_mem from HBM...</span>
+            <div class="flex items-center gap-2">
+              <div class="w-32 h-2 rounded bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+                <div id="loadPhaseBar" class="h-full dot-act" style="width:0%"></div>
+              </div>
+              <button id="btnBannerSkip" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">Skip to Beat 0 ⏭</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <div id="svgStreamGrid" class="min-w-[920px] space-y-1"></div>
+          </div>
+
+          <!-- Selected Row 16-Lane MAC Breakdown Strip (directly under Shared BRAM bar) -->
+          <div id="rowMacStrip" class="pt-2 border-t border-[var(--border)] space-y-1.5"></div>
+        </div>
+
+        <!-- VIEW B (OPTIONAL TOGGLE): Full 8x16 Numeric MAC Matrix -->
+        <div id="viewMatrixWrap" class="hidden p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="mono font-semibold">All 128 Parallel MAC Lanes (Stage M · 8 rows × 16 LUT muls) → Row Reduction (S2 → S3 → S4 DSP → S5 Acc)</span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[var(--muted-foreground)]">Cell view:</span>
+              <button id="btnViewProd" class="px-2 py-0.5 rounded border mono text-xs border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">w·x (12b)</button>
+              <button id="btnViewW" class="px-2 py-0.5 rounded border mono text-xs border-[var(--border)] bg-[var(--card)]">w (int4)</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <div id="macArrayGrid" class="min-w-[920px] space-y-1"></div>
+          </div>
+          <div id="macLaneInspector" class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)] mono text-xs text-[var(--muted-foreground)]"></div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- 2. RIGHT BELOW gemv_row_bank: PLAYBACK CONTROLS (BWD + FWD)       -->
+      <!-- ================================================================= -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="btnReset" class="px-2.5 py-1.5 rounded text-xs bg-[var(--background)] border border-[var(--border)] hover:border-[var(--error)]" title="Reset right to Beat 0 (Scale Beat) so Play/+1 animates immediately">
+              ↺ Reset
+            </button>
+            <button id="btnResetZero" class="px-2 py-1.5 rounded text-xs bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)]" title="Reset all the way to Cycle 0 (S_IDLE / S_LOAD_ACT)">
+              Cyc 0
+            </button>
+            <button id="btnBack10" class="px-2.5 py-1.5 rounded text-xs bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)]" title="Step backward 10 cycles">
+              ◀◀ -10
+            </button>
+            <button id="btnBack1" class="px-2.5 py-1.5 rounded text-xs bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)]" title="Step backward 1 cycle (←)">
+              ◀ -1
+            </button>
+            <button id="btnPlay" class="px-3.5 py-1.5 rounded text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90" title="Play / Pause (Space)">
+              ▶ Play
+            </button>
+            <button id="btnStep1" class="px-2.5 py-1.5 rounded text-xs bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)]" title="Step forward 1 cycle (→)">
+              +1 ▶
+            </button>
+            <button id="btnStep10" class="px-2.5 py-1.5 rounded text-xs bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)]" title="Step forward 10 cycles">
+              +10 ▶▶
+            </button>
+            <button id="btnStep100" class="px-2 py-1.5 rounded text-xs bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)]">
+              +100
+            </button>
+            <button id="btnStep1k" class="px-2 py-1.5 rounded text-xs bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)]">
+              +1k
+            </button>
+            <button id="btnJumpRun" class="px-2.5 py-1.5 rounded text-xs bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)]" title="Fast-forward until first weight beat lights up all 128 MAC lanes">
+              ⏭ To 1st Beat
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+              Speed
+              <input id="speedSlider" type="range" min="1" max="60" value="6" class="w-16" />
+              <span id="speedReadout" class="mono text-[var(--foreground)] w-11">6 c/s</span>
+            </label>
+            <select id="presetSelect" class="bg-[var(--background)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--foreground)]">
+              <option value="dense4" selected>Dense 4-Group (N=128, K=512, G=128) · exact SVG layout!</option>
+              <option value="tiny">Tiny Walkthrough (N=64, K=128, G=32) · 4 groups × 2 beats</option>
+              <option value="edge2">Edge 2-Group (N=64, K=256, G=128) · non-mult of 4</option>
+              <option value="burst16">Y-FIFO Burst (N=1024, K=128, G=32) · 32 tiles/ch</option>
+              <option value="llama4k">Llama-3-8B (N=4096, K=4096, G=128) · 32 groups/row</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Row 2: Live Compact Telemetry Strip + Fault Injection -->
+        <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[var(--border)] text-xs">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mono">
+            <span>Cyc <strong id="kpiCycle" class="text-[var(--foreground)]">0</strong> <span id="kpiTime" class="text-[var(--muted-foreground)]">(0.00 µs)</span></span>
+            <span>MACs <strong id="kpiMacs">0/512</strong> <span id="kpiEffMacs" class="text-[var(--muted-foreground)]">(avg 0.0)</span></span>
+            <span>BW <strong id="kpiBw">0.0 GB/s</strong> <span id="kpiBwPct" class="text-[var(--muted-foreground)]">(0%)</span></span>
+            <span>Act <strong id="kpiAct">0/32</strong></span>
+            <span>W <strong id="kpiWBeats">0/528</strong></span>
+            <span>Y <strong id="kpiYRows">0/128</strong></span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <label class="flex items-center gap-1 text-[var(--muted-foreground)] mr-1">
+              Lat
+              <input id="latSlider" type="range" min="4" max="36" value="12" class="w-14" />
+              <span id="latReadout" class="mono text-[var(--foreground)] w-7">12c</span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer select-none text-[var(--muted-foreground)] mr-1" title="Models ~3% HBM2 tRFC refresh pauses">
+              <input id="chkRefresh" type="checkbox" />
+              <span>tRFC</span>
+            </label>
+            <span class="text-[var(--muted-foreground)]">Stall:</span>
+            <button data-stall="w0" class="stall-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] mono text-xs">PC0</button>
+            <button data-stall="w1" class="stall-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] mono text-xs">PC1</button>
+            <button data-stall="w2" class="stall-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] mono text-xs">PC2</button>
+            <button data-stall="w3" class="stall-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] mono text-xs">PC3</button>
+            <button data-stall="io" class="stall-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] mono text-xs">IO WR</button>
+            <button id="btnTightFifo" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] mono text-xs" title="Toggle Y_FIFO_DEPTH between 64 and 2 to trigger pipeline stall">Y-FIFO:64</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Color Legend + Phase Note -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[var(--muted-foreground)]">
+        <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm dot-scale inline-block"></span>Group 0 / Scale</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm dot-act inline-block"></span>Group 1 / Act</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm dot-weight inline-block"></span>Group 2 / Weight</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm dot-glast inline-block"></span>Group 3 / glast→DSP</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm dot-rlast inline-block"></span>rlast → y[r]</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm dot-stall inline-block"></span>Stall</span>
+        </div>
+        <div id="phaseNote" class="mono text-[var(--foreground)]">Idle · Press Play, +1 ▶, or ⏭ To 1st Beat</div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- 3. MIDDLE: 512-Bit Wire Inspector + Rolling Cycle Timeline        -->
+      <!-- ================================================================= -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+        <div class="lg:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">512-Bit Input Beat Wire Layout (<span id="wireBankLabel" class="mono">CH 0</span>)</h2>
+            <span id="wireBeatType" class="mono text-xs px-2 py-0.5 rounded chip-idle">IDLE</span>
+          </div>
+          <p id="wireDesc" class="text-xs text-[var(--muted-foreground)]"></p>
+          <div id="wireBitMap" class="space-y-1.5"></div>
+        </div>
+
+        <div class="lg:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">Rolling Cycle Timeline (last 28 cycles)</h2>
+            <span class="mono text-xs text-[var(--muted-foreground)]">newest → right</span>
+          </div>
+          <div class="overflow-x-auto">
+            <div id="waveformBox" class="space-y-1.5 min-w-[420px]"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- 4. VERY BOTTOM: 5 HBM2 CHANNELS, CREDIT DMAs, Y-FIFOs & RR WRITER -->
+      <!-- ================================================================= -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 sm:p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold">HBM2 Channels, Credit Read DMAs &amp; Shared I/O Path</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">4 independent 512-bit weight PCs (row-sharded) + 1 shared 512-bit I/O PC (`act` read + round-robin `y` write). Click any channel row to focus <span class="mono text-[var(--foreground)]">gemv_row_bank</span> above.</p>
+          </div>
+          <span id="kpiDensity" class="mono text-xs px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">4.125 b/w</span>
+        </div>
+
+        <!-- 4 Parallel Weight HBM Channels -->
+        <div id="channelsContainer" class="space-y-2"></div>
+
+        <!-- Shared m_axi_io HBM Port + Act Unpacker + Round-Robin Y Writer -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="lg:col-span-3 p-2.5 rounded border border-[var(--border)] bg-[var(--card)] space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="mono text-xs font-semibold" id="ioPortLabel">HBM PC15 (m_axi_io)</span>
+              <span id="ioDirBadge" class="mono text-xs px-1.5 py-0.5 rounded chip-idle">IDLE</span>
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)]">512b AXI4 · Shared Act RD + Y WR</div>
+            <div class="mono text-xs flex justify-between pt-1 border-t border-[var(--border)]">
+              <span>u_act_dma FIFO:</span>
+              <span id="actDmaCount">0 / 32</span>
+            </div>
+            <div class="w-full h-2 rounded bg-[var(--background)] overflow-hidden border border-[var(--border)]">
+              <div id="actDmaBar" class="h-full dot-act" style="width:0%"></div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 p-2.5 rounded border border-[var(--border)] bg-[var(--card)] space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="mono text-xs font-semibold">Act Unpacker (512b → 4×128b)</span>
+              <span id="actBcastBadge" class="mono text-xs px-1.5 py-0.5 rounded chip-idle">act_we=0</span>
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)]">Broadcasts 128b (16×int8) simultaneously to all 4 <span class="mono">act_mem</span> BRAMs</div>
+            <div class="grid grid-cols-4 gap-1.5 pt-1">
+              <div id="actSub0" class="mono text-xs text-center py-1 rounded border border-[var(--border)] bg-[var(--background)]">[127:0]</div>
+              <div id="actSub1" class="mono text-xs text-center py-1 rounded border border-[var(--border)] bg-[var(--background)]">[255:128]</div>
+              <div id="actSub2" class="mono text-xs text-center py-1 rounded border border-[var(--border)] bg-[var(--background)]">[383:256]</div>
+              <div id="actSub3" class="mono text-xs text-center py-1 rounded border border-[var(--border)] bg-[var(--background)]">[511:384]</div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-4 p-2.5 rounded border border-[var(--border)] bg-[var(--card)] space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="mono text-xs font-semibold">Round-Robin Y Writer</span>
+              <span id="ywStateBadge" class="mono text-xs px-1.5 py-0.5 rounded chip-idle">YW_IDLE</span>
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)]">Drains ≤16 beats/burst (8×int64/beat) → contiguous <span class="mono">y_addr</span></div>
+            <div class="flex items-center justify-between mono text-xs pt-1 border-t border-[var(--border)]">
+              <span>RR ptr: <strong id="ywRrVal">CH0</strong></span>
+              <span>Active: <strong id="ywChVal">—</strong></span>
+              <span>Burst: <strong id="ywBurstVal">0/0</strong></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: 512-BIT PACKING & SCALING EXPLORER                           -->
+    <!-- =================================================================== -->
+    <div id="tab-packing" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-4">
+          <div>
+            <h2 class="text-sm font-semibold">Interactive Packing &amp; Multi-PC Scaling Calculator</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Sweep group size <span class="mono">G</span>, dimensions <span class="mono">(N, K)</span>, and channel count <span class="mono">C</span> to see memory density, duty cycle, and VU47P footprint.</p>
+          </div>
+          <div class="space-y-3 text-xs">
+            <div>
+              <div class="flex justify-between mb-1">
+                <label class="text-[var(--muted-foreground)]">Group Size <span class="mono">G</span></label>
+                <span id="pkGVal" class="mono font-semibold">128</span>
+              </div>
+              <div class="grid grid-cols-4 gap-1.5">
+                <button class="pk-g-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] mono" data-g="32">G=32</button>
+                <button class="pk-g-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] mono" data-g="64">G=64</button>
+                <button class="pk-g-btn px-2 py-1 rounded border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] mono font-semibold" data-g="128">G=128</button>
+                <button class="pk-g-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] mono" data-g="256">G=256</button>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1">
+                <label class="text-[var(--muted-foreground)]">HBM2 Weight Channels <span class="mono">C</span></label>
+                <span id="pkCVal" class="mono font-semibold">4 PCs (512 MACs/cyc)</span>
+              </div>
+              <div class="grid grid-cols-5 gap-1.5">
+                <button class="pk-c-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] mono" data-c="1">C=1</button>
+                <button class="pk-c-btn px-2 py-1 rounded border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] mono font-semibold" data-c="4">C=4</button>
+                <button class="pk-c-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] mono" data-c="8">C=8</button>
+                <button class="pk-c-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] mono" data-c="16">C=16</button>
+                <button class="pk-c-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] mono" data-c="32">C=32</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <div class="flex justify-between mb-1">
+                  <label class="text-[var(--muted-foreground)]">Output Rows <span class="mono">N</span></label>
+                  <span id="pkNVal" class="mono font-semibold">4,096</span>
+                </div>
+                <input id="pkNSlider" type="range" min="256" max="32768" step="256" value="4096" class="w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1">
+                  <label class="text-[var(--muted-foreground)]">Input Dim <span class="mono">K</span></label>
+                  <span id="pkKVal" class="mono font-semibold">4,096</span>
+                </div>
+                <input id="pkKSlider" type="range" min="256" max="8192" step="256" value="4096" class="w-full" />
+              </div>
+            </div>
+          </div>
+          <div id="pkMetrics" class="grid grid-cols-2 gap-2.5 pt-2 border-t border-[var(--border)]"></div>
+        </div>
+
+        <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-4">
+          <div>
+            <h2 class="text-sm font-semibold">Interleaved 512-Bit Stream Cadence vs Lab 7 Padded Layout</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Lab 9 hoists 4 groups × 8 rows of uint16 scales into one 512-bit header beat, eliminating Lab 7's 48 bits of padding per 16-weight row.</p>
+          </div>
+          <div id="pkStreamViz" class="space-y-3"></div>
+          <div class="pt-3 border-t border-[var(--border)] space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Projected AWS F2 VU47P Footprint</h3>
+              <span id="pkSlrNote" class="mono text-xs text-[var(--muted-foreground)]"></span>
+            </div>
+            <div id="pkResourceBars" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: REAL SILICON BENCHMARKS (F2 vs U50)                          -->
+    <!-- =================================================================== -->
+    <div id="tab-silicon" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-8 bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold">Measured Bit-Exact HBM2 Bandwidth: AWS F2 (250 MHz) vs Alveo U50 (225 MHz)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">0 mismatches across all shapes (`G=128`, 4 weight PCs, 57.6 GB/s physical HBM2 peak).</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs">
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block" style="background:var(--chart-1)"></span>F2 HW</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block" style="background:var(--chart-2)"></span>F2 Wall</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block" style="background:var(--chart-3)"></span>U50 Wall</span>
+            </div>
+          </div>
+          <div id="siliconChart" class="space-y-2.5"></div>
+        </div>
+
+        <div class="lg:col-span-4 space-y-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-2.5">
+            <h3 class="text-sm font-semibold">Why F2 Hits 97.2% vs U50's 90.6%</h3>
+            <div class="text-xs space-y-2 text-[var(--muted-foreground)] leading-relaxed">
+              <p><strong class="text-[var(--foreground)]">1. Fabric headroom absorbs HBM refresh:</strong> At 250 MHz, 4×512b AXI4 reads move <span class="mono text-[var(--foreground)]">64.0 GB/s</span> vs <span class="mono text-[var(--foreground)]">57.6 GB/s</span> HBM2 physical peak, letting DMA FIFOs recover after every DRAM refresh. U50 at 225 MHz sits exactly at 57.6 GB/s.</p>
+              <p><strong class="text-[var(--foreground)]">2. 10× lower launch overhead:</strong> Direct PCIe OCL BAR0 polling adds <span class="mono text-[var(--foreground)]">5–6 µs</span> vs XRT's <span class="mono text-[var(--foreground)]">~55 µs</span> <span class="mono">krnl().wait()</span> — making Llama-3-8B <span class="mono">4096×4096</span> <strong>1.33× faster</strong> (<span class="mono text-[var(--foreground)]">163 µs</span> vs <span class="mono">216 µs</span>).</p>
+              <p><strong class="text-[var(--foreground)]">3. 2× per-PC HBM capacity:</strong> VU47P gives <span class="mono text-[var(--foreground)]">512 MiB/PC</span> (16 GiB total), streaming <span class="mono text-[var(--foreground)]">458,752×8,192</span> (3.76B weights = 1.94 GB) at <span class="mono text-[var(--foreground)]">56.00 GB/s</span> and <span class="mono text-[var(--foreground)]">8–10 W Vccint</span>.</p>
+            </div>
+          </div>
+
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-2.5">
+            <h3 class="text-sm font-semibold">Kernel-Only Utilization (U50 Routed)</h3>
+            <div class="space-y-2 text-xs">
+              <div>
+                <div class="flex justify-between mono"><span>LUTs (incl. 7,168 LUTRAM)</span><span>33,524 (3.85%)</span></div>
+                <div class="w-full h-2 rounded bg-[var(--background)] mt-1 overflow-hidden"><div class="h-full" style="width:12%;background:var(--chart-1)"></div></div>
+              </div>
+              <div>
+                <div class="flex justify-between mono"><span>Flip-Flops</span><span>16,944 (0.97%)</span></div>
+                <div class="w-full h-2 rounded bg-[var(--background)] mt-1 overflow-hidden"><div class="h-full" style="width:5%;background:var(--chart-2)"></div></div>
+              </div>
+              <div>
+                <div class="flex justify-between mono"><span>BRAM36 (4×2 act_mem)</span><span>8 (0.60%)</span></div>
+                <div class="w-full h-2 rounded bg-[var(--background)] mt-1 overflow-hidden"><div class="h-full" style="width:4%;background:var(--chart-4)"></div></div>
+              </div>
+              <div>
+                <div class="flex justify-between mono"><span>DSP48E2 (4×8 scale mul)</span><span>32 (0.54%)</span></div>
+                <div class="w-full h-2 rounded bg-[var(--background)] mt-1 overflow-hidden"><div class="h-full" style="width:4%;background:var(--success)"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+(() => {
+  const C = 4;
+  const R = 8;
+  const P = 16;
+  const S_GROUPS = 4;
+  const W_DMA_FIFO_DEPTH = 128;
+  const W_DMA_MAX_BURST = 64;
+  const ACT_DMA_FIFO_DEPTH = 32;
+  const ACT_DMA_MAX_BURST = 32;
+  const Y_MAX_BURST = 16;
+  const MAX_SNAPSHOTS = 400;
+
+  const PRESETS = {
+    dense4:  { name: 'Dense 4-Group',    N: 128,  K: 512,  G: 128 },
+    tiny:    { name: 'Tiny Walkthrough', N: 64,   K: 128,  G: 32  },
+    edge2:   { name: 'Edge 2-Group',     N: 64,   K: 256,  G: 128 },
+    burst16: { name: 'Y-FIFO Burst',     N: 1024, K: 128,  G: 32  },
+    llama4k: { name: 'Llama-3-8B',       N: 4096, K: 4096, G: 128 }
+  };
+
+  const TARGETS = {
+    f2:  { name: 'AWS F2 · 250 MHz',    freqMHz: 250, ioPort: 'HBM PC15 (m_axi_io)', wPorts: ['PC14', 'PC13', 'PC12', 'PC11'] },
+    u50: { name: 'Alveo U50 · 225 MHz', freqMHz: 225, ioPort: 'HBM[4] (m_axi_io)',   wPorts: ['HBM[0]', 'HBM[1]', 'HBM[2]', 'HBM[3]'] }
+  };
+
+  function detVal(seed, mod, offset) {
+    let x = (seed * 1103515245 + 12345) >>> 0;
+    x = ((x >>> 16) ^ x) >>> 0;
+    return (x % mod) + offset;
+  }
+
+  function laneWeight(chId, tile, kBeat, r, p) {
+    const base = (chId * 997 + tile * 131 + kBeat * 37 + r * 13);
+    return detVal(base + p * 7, 16, -8); // common/quant.py: signed int4 in [-8, +7]
+  }
+
+  function laneAct(kBeat, p) {
+    return detVal(kBeat * 53 + p * 11, 255, -127); // common/quant.py: symmetric int8 in [-127, +127]
+  }
+
+  function computeScaleVal(chId, tile, group, r) {
+    return detVal(chId * 409 + tile * 67 + group * 19 + r * 5, 32769, 0); // common/quant.py: uint16 m in [0, 32768] (SCALE_SHIFT=15)
+  }
+
+  let sim = null;
+  let snapshots = [];
+  let selectedBank = 0;
+  let selectedRow = 0;
+  let selectedLane = { r: 0, p: 0 };
+  let bankViewMode = 'svg';
+  let manualExpandSlot = null;
+  let macViewMode = 'prod';
+  let playing = false;
+  let timerId = null;
+  let speedCps = 6;
+  let targetKey = 'f2';
+  let presetKey = 'dense4';
+  let hbmLatency = 12;
+  let refreshEnabled = false;
+  let yFifoDepth = 64;
+  let stalls = { w0: false, w1: false, w2: false, w3: false, io: false };
+
+  function makeEmptyStage() {
+    return { valid: false, glast: false, rlast: false, tile: 0, group: 0, gSlot: 0, kBeat: 0, scale: 0, val: 0, rows: new Array(R).fill(0) };
+  }
+
+  function createSim(preset) {
+    const { N, K, G } = preset;
+    const rowsPerCh = N / C;
+    const tilesPerCh = rowsPerCh / R;
+    const kb = K / P;
+    const gb = G / P;
+    const nGroups = K / G;
+    const scaleBeatsPerTile = Math.ceil(nGroups / S_GROUPS);
+    const beatsPerTile = scaleBeatsPerTile + kb;
+    const wBeatsPerCh = tilesPerCh * beatsPerTile;
+    const act512Beats = Math.ceil(kb / 4);
+    const yBeatsPerCh = tilesPerCh;
+
+    const tilePattern = [];
+    for (let g0 = 0; g0 < nGroups; g0 += S_GROUPS) {
+      const gEnd = Math.min(g0 + S_GROUPS, nGroups);
+      tilePattern.push({ isScale: true, g0, gEnd, group: g0, kBeat: g0 * gb, gBeat: 0, gSlot: 0 });
+      for (let g = g0; g < gEnd; g++) {
+        for (let b = 0; b < gb; b++) {
+          tilePattern.push({
+            isScale: false, g0, gEnd, group: g, gSlot: g - g0, gBeat: b,
+            kBeat: g * gb + b,
+            inGlast: (b === gb - 1),
+            inRlast: (g * gb + b === kb - 1)
+          });
+        }
+      }
+    }
+
+    const channels = [];
+    for (let c = 0; c < C; c++) {
+      channels.push({
+        id: c,
+        dmaRunning: false, dmaArLeft: 0, dmaRLeft: 0, dmaArBeatIdx: 0,
+        dmaFifo: [], dmaReserved: 0, dmaInFlight: [],
+        dmaLastArLen: 0, dmaArFiredThisCycle: false, dmaRFiredThisCycle: false, dmaStalledRefresh: false,
+
+        expectScale: true,
+        scaleBuf: Array.from({ length: S_GROUPS }, () => new Array(R).fill(0)),
+        scaleBufGroups: [-1, -1, -1, -1],
+        scaleLoadedThisCycle: false,
+        curChunkG0: 0,
+        kBeatCnt: 0, gBeatCnt: 0, gSlot: 0, curTile: 0, activeReadK: -1, lastInBeat: null,
+
+        s1: makeEmptyStage(), m: makeEmptyStage(), t1: makeEmptyStage(),
+        s2: makeEmptyStage(), s3: makeEmptyStage(), s4: makeEmptyStage(),
+        psum: new Array(R).fill(0),
+        acc:  new Array(R).fill(0),
+        yValid: false,
+        yData: new Array(R).fill(0),
+        yTile: 0,
+        advance: true,
+
+        yFifo: [], yChLeft: yBeatsPerCh, yBeatsWritten: 0,
+        wBeatsConsumed: 0, wBeatsRead: 0, macFires: 0, stallCycles: 0
+      });
+    }
+
+    return {
+      N, K, G, rowsPerCh, tilesPerCh, kb, gb, nGroups,
+      beatsPerTile, wBeatsPerCh, act512Beats, yBeatsPerCh,
+      tilePattern,
+      cycle: 0,
+      state: 'S_IDLE',
+      actDmaRunning: false, actArLeft: 0, actRLeft: 0, actReserved: 0,
+      actFifo: [], actInFlight: [],
+      actBufValid: false, actBufBeatIdx: 0, actSubIdx: 0, actWrCnt: 0,
+      actWeThisCycle: false, actSubActive: -1,
+
+      ywState: 'YW_IDLE', ywRr: 0, ywCh: 0, ywBl: 0, ywRem: 0, ywWaitB: 0,
+      channels,
+      totalMacsCompleted: 0, totalWBeatsRead: 0, totalYBeatsWritten: 0,
+      lastCycleMacs: 0, lastIoEvent: 'IDLE',
+      history: []
+    };
+  }
+
+  function pushSnapshot() {
+    const pat = sim.tilePattern;
+    sim.tilePattern = null;
+    const snap = JSON.stringify(sim);
+    sim.tilePattern = pat;
+    snapshots.push(snap);
+    if (snapshots.length > MAX_SNAPSHOTS) snapshots.shift();
+  }
+
+  function stepBack(count) {
+    if (snapshots.length === 0) return;
+    const pat = sim.tilePattern;
+    let snap = null;
+    for (let i = 0; i < count && snapshots.length > 0; i++) snap = snapshots.pop();
+    if (snap) {
+      sim = JSON.parse(snap);
+      sim.tilePattern = pat;
+    }
+  }
+
+  function makeBeatObj(chId, beatIdx, simObj) {
+    const tile = Math.floor(beatIdx / simObj.beatsPerTile);
+    const pos = beatIdx % simObj.beatsPerTile;
+    return { chId, beatIdx, tile, ...simObj.tilePattern[pos] };
+  }
+
+  function computeRowDot(chId, tile, kBeat, r) {
+    let sum = 0;
+    for (let p = 0; p < P; p++) sum += laneWeight(chId, tile, kBeat, r, p) * laneAct(kBeat, p);
+    return sum;
+  }
+
+  function stepCycle(recordSnap = true) {
+    if (sim.state === 'S_DONE') return;
+    if (recordSnap) pushSnapshot();
+
+    if (sim.state === 'S_IDLE') {
+      sim.state = 'S_LOAD_ACT';
+      sim.actDmaRunning = sim.act512Beats > 0;
+      sim.actArLeft = sim.act512Beats;
+      sim.actRLeft = sim.act512Beats;
+      sim.actReserved = 0;
+      sim.actFifo = [];
+      sim.actInFlight = [];
+      sim.actBufValid = false;
+      sim.actSubIdx = 0;
+      sim.actWrCnt = 0;
+      for (const ch of sim.channels) {
+        ch.yChLeft = sim.yBeatsPerCh;
+        ch.yBeatsWritten = 0;
+      }
+    }
+
+    sim.cycle++;
+    sim.actWeThisCycle = false;
+    sim.actSubActive = -1;
+    sim.lastCycleMacs = 0;
+    sim.lastIoEvent = 'IDLE';
+
+    let startComputeNow = false;
+
+    if (sim.state === 'S_LOAD_ACT') {
+      if (sim.actDmaRunning && sim.actArLeft > 0) {
+        const bl = Math.min(sim.actArLeft, ACT_DMA_MAX_BURST);
+        if (ACT_DMA_FIFO_DEPTH - sim.actReserved >= bl) {
+          const startIdx = sim.act512Beats - sim.actArLeft;
+          for (let i = 0; i < bl; i++) sim.actInFlight.push({ readyAt: sim.cycle + hbmLatency + i, beatIdx: startIdx + i });
+          sim.actArLeft -= bl;
+          sim.actReserved += bl;
+          sim.lastIoEvent = 'ACT_AR';
+        }
+      }
+      if (sim.actInFlight.length > 0 && sim.actInFlight[0].readyAt <= sim.cycle) {
+        const beat = sim.actInFlight.shift();
+        sim.actFifo.push(beat);
+        sim.actRLeft--;
+        if (sim.actRLeft === 0) sim.actDmaRunning = false;
+        sim.lastIoEvent = 'ACT_RD';
+      }
+      if (!sim.actBufValid && sim.actFifo.length > 0) {
+        const b = sim.actFifo.shift();
+        sim.actReserved = Math.max(0, sim.actReserved - 1);
+        sim.actBufValid = true;
+        sim.actBufBeatIdx = b.beatIdx;
+        sim.actSubIdx = 0;
+      } else if (sim.actBufValid) {
+        if (sim.actWrCnt < sim.kb) {
+          sim.actWeThisCycle = true;
+          sim.actSubActive = sim.actSubIdx;
+          const isLast = (sim.actWrCnt === sim.kb - 1);
+          sim.actWrCnt++;
+          if (sim.actSubIdx === 3 || isLast) sim.actBufValid = false;
+          else sim.actSubIdx++;
+          if (isLast) startComputeNow = true;
+        } else {
+          sim.actBufValid = false;
+        }
+      }
+    }
+
+    if (sim.state === 'S_RUN') {
+      const yfPop = [false, false, false, false];
+      if (sim.ywState === 'YW_IDLE') {
+        if (sim.channels.every(ch => ch.yChLeft === 0)) {
+          sim.state = 'S_DONE';
+        } else {
+          const ch = sim.channels[sim.ywRr];
+          const curCnt = ch.yFifo.length;
+          const curLeft = ch.yChLeft;
+          const burstThresh = Math.min(Y_MAX_BURST, yFifoDepth);
+          const pickValid = (curLeft > 0) && (curCnt > 0) && (curCnt >= burstThresh || curCnt >= curLeft);
+          if (pickValid) {
+            const bl = Math.min(curLeft, curCnt, burstThresh);
+            sim.ywCh = sim.ywRr;
+            sim.ywBl = bl;
+            sim.ywRem = bl;
+            sim.ywRr = (sim.ywRr + 1) % C;
+            sim.ywState = 'YW_AW';
+          } else {
+            sim.ywRr = (sim.ywRr + 1) % C;
+          }
+        }
+      } else if (sim.ywState === 'YW_AW') {
+        if (!stalls.io) { sim.ywState = 'YW_W'; sim.lastIoEvent = 'Y_AW'; }
+        else sim.lastIoEvent = 'IO_STALL';
+      } else if (sim.ywState === 'YW_W') {
+        const ch = sim.channels[sim.ywCh];
+        if (!stalls.io && ch.yFifo.length > 0) {
+          yfPop[sim.ywCh] = true;
+          sim.ywRem--;
+          sim.lastIoEvent = 'Y_WR';
+          if (sim.ywRem === 0) { sim.ywState = 'YW_B'; sim.ywWaitB = 2; }
+        } else if (stalls.io) sim.lastIoEvent = 'IO_STALL';
+      } else if (sim.ywState === 'YW_B') {
+        if (!stalls.io) {
+          sim.ywWaitB--;
+          if (sim.ywWaitB <= 0) {
+            const ch = sim.channels[sim.ywCh];
+            ch.yChLeft -= sim.ywBl;
+            ch.yBeatsWritten += sim.ywBl;
+            sim.totalYBeatsWritten += sim.ywBl;
+            sim.ywState = 'YW_IDLE';
+            sim.lastIoEvent = 'Y_B';
+          }
+        } else sim.lastIoEvent = 'IO_STALL';
+      }
+
+      for (let c = 0; c < C; c++) {
+        const ch = sim.channels[c];
+        ch.dmaArFiredThisCycle = false;
+        ch.dmaRFiredThisCycle = false;
+        ch.scaleLoadedThisCycle = false;
+        ch.lastInBeat = null;
+
+        const manualStall = stalls['w' + c];
+        const refreshStall = refreshEnabled && (((sim.cycle + c * 23) % 100) < 3);
+        ch.dmaStalledRefresh = refreshStall;
+        const hbmBlocked = manualStall || refreshStall;
+
+        if (ch.dmaRunning && ch.dmaArLeft > 0 && !manualStall) {
+          const bl = Math.min(ch.dmaArLeft, W_DMA_MAX_BURST);
+          if (W_DMA_FIFO_DEPTH - ch.dmaReserved >= bl) {
+            for (let i = 0; i < bl; i++) ch.dmaInFlight.push({ readyAt: sim.cycle + hbmLatency + i, beatIdx: ch.dmaArBeatIdx + i });
+            ch.dmaArBeatIdx += bl;
+            ch.dmaArLeft -= bl;
+            ch.dmaReserved += bl;
+            ch.dmaLastArLen = bl;
+            ch.dmaArFiredThisCycle = true;
+          }
+        }
+
+        const hbmRateThrottle = (targetKey === 'f2' && refreshEnabled && ((sim.cycle + c * 3) % 10 === 0));
+        if (!hbmBlocked && !hbmRateThrottle && ch.dmaInFlight.length > 0 && ch.dmaInFlight[0].readyAt <= sim.cycle) {
+          const item = ch.dmaInFlight.shift();
+          ch.dmaFifo.push(makeBeatObj(c, item.beatIdx, sim));
+          ch.dmaRLeft--;
+          ch.wBeatsRead++;
+          sim.totalWBeatsRead++;
+          ch.dmaRFiredThisCycle = true;
+          if (ch.dmaRLeft === 0) ch.dmaRunning = false;
+        }
+
+        const bankYReady = ch.yFifo.length < yFifoDepth;
+        const yPush = ch.yValid && bankYReady;
+        const advance = !(ch.yValid && !bankYReady);
+        ch.advance = advance;
+        if (!advance) ch.stallCycles++;
+
+        if (yfPop[c] && ch.yFifo.length > 0) ch.yFifo.shift();
+        if (yPush) ch.yFifo.push({ tile: ch.yTile, rows: [...ch.yData] });
+
+        if (advance) {
+          const nextYValid = ch.s4.valid && ch.s4.rlast;
+          let nextYData = ch.yData;
+          let nextYTile = ch.yTile;
+          if (ch.s4.valid) {
+            const newAcc = new Array(R);
+            for (let r = 0; r < R; r++) newAcc[r] = ch.acc[r] + ch.s4.rows[r];
+            if (ch.s4.rlast) {
+              nextYData = [...newAcc];
+              nextYTile = ch.s4.tile;
+              ch.acc = new Array(R).fill(0);
+            } else {
+              ch.acc = newAcc;
+            }
+          }
+          ch.yValid = nextYValid;
+          ch.yData = nextYData;
+          ch.yTile = nextYTile;
+
+          const nextS4 = makeEmptyStage();
+          if (ch.s3.valid) {
+            nextS4.valid = true;
+            nextS4.rlast = ch.s3.rlast;
+            nextS4.tile = ch.s3.tile;
+            nextS4.group = ch.s3.group;
+            nextS4.kBeat = ch.s3.kBeat;
+            nextS4.scale = ch.s3.scale;
+            for (let r = 0; r < R; r++) nextS4.rows[r] = ch.s3.rows[r] * computeScaleVal(c, ch.s3.tile, ch.s3.group, r);
+            nextS4.val = nextS4.rows[0];
+          }
+          ch.s4 = nextS4;
+
+          const nextS3 = makeEmptyStage();
+          if (ch.s2.valid) {
+            const psumNext = new Array(R);
+            for (let r = 0; r < R; r++) psumNext[r] = ch.psum[r] + ch.s2.rows[r];
+            if (ch.s2.glast) {
+              nextS3.valid = true;
+              nextS3.rlast = ch.s2.rlast;
+              nextS3.tile = ch.s2.tile;
+              nextS3.group = ch.s2.group;
+              nextS3.kBeat = ch.s2.kBeat;
+              nextS3.scale = ch.s2.scale;
+              nextS3.rows = [...psumNext];
+              nextS3.val = psumNext[0];
+              ch.psum = new Array(R).fill(0);
+            } else {
+              ch.psum = psumNext;
+            }
+          }
+          ch.s3 = nextS3;
+
+          ch.s2 = { ...ch.t1, rows: [...ch.t1.rows] };
+          ch.t1 = { ...ch.m, rows: [...ch.m.rows] };
+
+          const nextM = { ...ch.s1, rows: [...ch.s1.rows] };
+          if (nextM.valid) {
+            for (let r = 0; r < R; r++) nextM.rows[r] = computeRowDot(c, nextM.tile, nextM.kBeat, r);
+            nextM.val = nextM.rows[0];
+          }
+          ch.m = nextM;
+
+          const nextS1 = makeEmptyStage();
+          if (ch.dmaFifo.length > 0) {
+            const beat = ch.dmaFifo.shift();
+            ch.dmaReserved = Math.max(0, ch.dmaReserved - 1);
+            ch.wBeatsConsumed++;
+            ch.lastInBeat = beat;
+
+            if (ch.expectScale) {
+              ch.curChunkG0 = beat.g0;
+              for (let s = 0; s < S_GROUPS; s++) {
+                const grp = beat.g0 + s;
+                ch.scaleBufGroups[s] = grp < beat.gEnd ? grp : -1;
+                for (let r = 0; r < R; r++) ch.scaleBuf[s][r] = grp < beat.gEnd ? computeScaleVal(c, beat.tile, grp, r) : 0;
+              }
+              ch.expectScale = false;
+              ch.scaleLoadedThisCycle = true;
+              ch.curTile = beat.tile;
+              ch.activeReadK = ch.kBeatCnt;
+            } else {
+              ch.macFires++;
+              sim.lastCycleMacs += R * P;
+              sim.totalMacsCompleted += R * P;
+
+              const inGlast = (ch.gBeatCnt === sim.gb - 1);
+              const inRlast = (ch.kBeatCnt === sim.kb - 1);
+              ch.activeReadK = ch.kBeatCnt;
+
+              nextS1.valid = true;
+              nextS1.glast = inGlast;
+              nextS1.rlast = inRlast;
+              nextS1.tile = beat.tile;
+              nextS1.group = beat.group;
+              nextS1.gSlot = ch.gSlot;
+              nextS1.kBeat = ch.kBeatCnt;
+              nextS1.scale = ch.scaleBuf[ch.gSlot][0];
+              nextS1.val = ch.kBeatCnt;
+
+              ch.kBeatCnt = inRlast ? 0 : ch.kBeatCnt + 1;
+              ch.gBeatCnt = inGlast ? 0 : ch.gBeatCnt + 1;
+              if (inRlast) { ch.gSlot = 0; ch.expectScale = true; }
+              else if (inGlast) {
+                const prevSlot = ch.gSlot;
+                ch.gSlot = (ch.gSlot + 1) & 3;
+                if (prevSlot === S_GROUPS - 1) ch.expectScale = true;
+              }
+            }
+          }
+          ch.s1 = nextS1;
+        }
+      }
+    }
+
+    if (startComputeNow) {
+      sim.state = 'S_RUN';
+      for (const ch of sim.channels) {
+        ch.dmaRunning = sim.wBeatsPerCh > 0;
+        ch.dmaArLeft = sim.wBeatsPerCh;
+        ch.dmaRLeft = sim.wBeatsPerCh;
+        ch.dmaArBeatIdx = 0;
+        ch.dmaReserved = 0;
+        ch.dmaFifo = [];
+        ch.dmaInFlight = [];
+      }
+    }
+
+    const sb = sim.channels[selectedBank];
+    let inType = 'idle';
+    if (!sb.advance) inType = 'stall';
+    else if (sb.scaleLoadedThisCycle) inType = 'scale';
+    else if (sb.s1.valid && sb.s1.rlast) inType = 'rlast';
+    else if (sb.s1.valid && sb.s1.glast) inType = 'glast';
+    else if (sb.s1.valid) inType = 'weight';
+
+    sim.history.push({
+      cycle: sim.cycle,
+      io: sim.actWeThisCycle ? 'act' : (sim.lastIoEvent === 'Y_WR' || sim.lastIoEvent === 'Y_AW' ? 'write' : (sim.lastIoEvent === 'IO_STALL' ? 'stall' : 'idle')),
+      dmaR: sb.dmaRFiredThisCycle ? 'weight' : (sb.dmaStalledRefresh || stalls['w' + selectedBank] ? 'stall' : 'idle'),
+      bankIn: inType,
+      dspS4: sb.s4.valid ? (sb.s4.rlast ? 'rlast' : 'glast') : 'idle',
+      yOut: sb.yValid ? 'rlast' : 'idle'
+    });
+    if (sim.history.length > 28) sim.history.shift();
+  }
+
+  function fmtInt(n) { return n.toLocaleString('en-US'); }
+  function fmtCompact(n) {
+    if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+    if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+    if (Math.abs(n) >= 1e4) return (n / 1e3).toFixed(1) + 'k';
+    return String(n);
+  }
+  function stageBadgeClass(st, advance) {
+    if (!advance) return 'chip-stall';
+    if (!st.valid) return 'chip-idle';
+    if (st.rlast) return 'chip-rlast';
+    if (st.glast) return 'chip-glast';
+    return 'chip-weight';
+  }
+
+  function render() {
+    const tgt = TARGETS[targetKey];
+    const freqHz = tgt.freqMHz * 1e6;
+
+    const fsmEl = document.getElementById('fsmBadge');
+    fsmEl.textContent = sim.state;
+    fsmEl.className = 'mono text-xs px-2 py-0.5 rounded-full font-semibold ' + (
+      sim.state === 'S_LOAD_ACT' ? 'chip-act' :
+      sim.state === 'S_RUN' ? 'chip-weight' :
+      sim.state === 'S_DONE' ? 'chip-rlast' : 'chip-idle'
+    );
+    document.getElementById('targetBadge').textContent = tgt.name;
+
+    document.getElementById('btnBack1').disabled = snapshots.length === 0;
+    document.getElementById('btnBack10').disabled = snapshots.length === 0;
+
+    document.querySelectorAll('.bank-pill').forEach(btn => {
+      const active = Number(btn.dataset.selbank) === selectedBank;
+      btn.className = 'bank-pill px-2 py-0.5 rounded border mono ' + (
+        active ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'border-[var(--border)] bg-[var(--background)]'
+      );
+    });
+
+    const us = (sim.cycle / tgt.freqMHz);
+    document.getElementById('kpiCycle').textContent = fmtInt(sim.cycle);
+    document.getElementById('kpiTime').textContent = `(${us.toFixed(2)} µs)`;
+
+    const avgMacs = sim.cycle > 0 ? (sim.totalMacsCompleted / sim.cycle) : 0;
+    document.getElementById('kpiMacs').textContent = `${sim.lastCycleMacs}/512`;
+    document.getElementById('kpiEffMacs').textContent = `(avg ${avgMacs.toFixed(1)})`;
+
+    const bytesRead = sim.totalWBeatsRead * 64;
+    const bwGBs = sim.cycle > 0 ? (bytesRead / (sim.cycle / freqHz) / 1e9) : 0;
+    document.getElementById('kpiBw').textContent = `${bwGBs.toFixed(1)} GB/s`;
+    document.getElementById('kpiBwPct').textContent = `(${(bwGBs / 57.6 * 100).toFixed(0)}%)`;
+
+    document.getElementById('kpiAct').textContent = `${fmtInt(sim.actWrCnt)}/${fmtInt(sim.kb)}`;
+    const totalWTarget = sim.wBeatsPerCh * C;
+    const bpw = (totalWTarget * 512) / (sim.N * sim.K);
+    document.getElementById('kpiWBeats').textContent = `${fmtInt(sim.totalWBeatsRead)}/${fmtInt(totalWTarget)}`;
+    document.getElementById('kpiDensity').textContent = `${bpw.toFixed(3)} bits/weight`;
+    document.getElementById('kpiYRows').textContent = `${fmtInt(sim.totalYBeatsWritten * R)}/${fmtInt(sim.N)}`;
+
+    const noteEl = document.getElementById('phaseNote');
+    if (sim.state === 'S_IDLE') noteEl.textContent = 'Idle · Press Play, +1 ▶, or ⏭ To 1st Beat';
+    else if (sim.state === 'S_LOAD_ACT') noteEl.textContent = `S_LOAD_ACT · broadcasting act_mem (${sim.actWrCnt}/${sim.kb})`;
+    else if (sim.state === 'S_RUN') noteEl.textContent = `S_RUN · Click any row or quant group in the diagram`;
+    else noteEl.textContent = `DONE in ${fmtInt(sim.cycle)} cyc · ${bwGBs.toFixed(1)} GB/s · 0 mismatches`;
+
+    renderBankTop();
+    renderWireInspector();
+    renderWaveform();
+    renderHbmBottom(tgt);
+  }
+
+  function renderBankTop() {
+    const ch = sim.channels[selectedBank];
+    const focusStage = ch.m.valid ? ch.m : (ch.s1.valid ? ch.s1 : (ch.t1.valid ? ch.t1 : (ch.s2.valid ? ch.s2 : (ch.s3.valid ? ch.s3 : (ch.s4.valid ? ch.s4 : null)))));
+    const viewTile = focusStage ? focusStage.tile : ch.curTile;
+    const rowBase = selectedBank * sim.rowsPerCh + viewTile * R;
+
+    document.getElementById('inspBankTitle').textContent = `gemv_row_bank [CH ${selectedBank}]`;
+    document.getElementById('inspTileBadge').textContent = `tile ${viewTile}/${sim.tilesPerCh} · rows ${rowBase}..${rowBase + R - 1}`;
+
+    const advEl = document.getElementById('inspAdvanceBadge');
+    advEl.textContent = ch.advance ? 'advance=1' : 'advance=0 (STALL)';
+    advEl.className = 'mono px-2 py-0.5 rounded ' + (ch.advance ? 'chip-rlast' : 'chip-stall');
+
+    const expEl = document.getElementById('inspExpectBadge');
+    expEl.textContent = ch.expectScale ? 'expect_scale=1' : `expect_scale=0 (g_slot=${ch.gSlot})`;
+    expEl.className = 'mono px-2 py-0.5 rounded ' + (ch.expectScale ? 'chip-scale' : 'chip-weight');
+
+    const stageDefs = [
+      { name: 'S1', sub: 'BRAM+Latch', width: '128b x · 512b w', st: ch.s1, detail: ch.s1.valid ? `g${ch.s1.group} k=${ch.s1.kBeat}` : (ch.scaleLoadedThisCycle ? 'SCALE LOAD' : 'bubble') },
+      { name: 'M',  sub: '128× LUT Mul', width: '8×16 prod_t', st: ch.m, detail: ch.m.valid ? `g${ch.m.group} k=${ch.m.kBeat}` : 'idle' },
+      { name: 'T1', sub: 'Tree 16→4', width: '2×CARRY8', st: ch.t1, detail: ch.t1.valid ? `g${ch.t1.group} k=${ch.t1.kBeat}` : 'idle' },
+      { name: 'S2', sub: 'Tree 4→1', width: '16b s2_sum', st: ch.s2, detail: ch.s2.valid ? `r${selectedRow}=${ch.s2.rows[selectedRow]}` : 'idle' },
+      { name: 'S3', sub: 'Group psum', width: '24b psum', st: ch.s3.valid ? ch.s3 : (ch.s2.valid ? { valid: true, glast: false, rlast: false } : ch.s3), detail: ch.s3.valid ? `GL→S4: ${fmtCompact(ch.s3.rows[selectedRow])}` : (ch.s2.valid ? `acc ${fmtCompact(ch.psum[selectedRow])}` : `r${selectedRow}=${fmtCompact(ch.psum[selectedRow])}`) },
+      { name: 'S4', sub: '8× DSP48E2', width: '48b scaled', st: ch.s4, detail: ch.s4.valid ? `t${ch.s4.tile} g${ch.s4.group} ×m` : 'idle' },
+      { name: 'S5', sub: 'Row Acc→Y', width: '8×64b beat', st: { valid: ch.yValid, rlast: ch.yValid, glast: false }, detail: ch.yValid ? `t${ch.yTile} → y_fifo` : `48b acc` }
+    ];
+
+    document.getElementById('pipelineStages').innerHTML = stageDefs.map(d => `
+      <div class="stage-pill p-1.5 rounded-lg flex flex-col justify-between ${stageBadgeClass(d.st, ch.advance)}">
+        <div class="flex items-center justify-between">
+          <span class="mono text-xs font-bold">${d.name}</span>
+          <span class="mono text-xs opacity-80">${d.st.rlast ? 'RL' : (d.st.glast ? 'GL' : '')}</span>
+        </div>
+        <div class="text-xs font-medium">${d.sub}</div>
+        <div class="mono text-xs opacity-80 truncate">${d.detail}</div>
+      </div>`).join('');
+
+    if (bankViewMode === 'svg') renderSvgQuantGroupView(ch, viewTile, focusStage);
+    else renderFullMacMatrix(ch);
+  }
+
+  function renderSvgQuantGroupView(ch, viewTile, focusStage) {
+    const activeGroup = focusStage ? focusStage.group : (ch.curChunkG0 || 0);
+    const chunkG0 = Math.floor(activeGroup / S_GROUPS) * S_GROUPS;
+    const chunkGEnd = Math.min(chunkG0 + S_GROUPS, sim.nGroups);
+    const activeSlot = activeGroup - chunkG0;
+
+    const expandAll = (sim.gb <= 2);
+    const expandedSlot = manualExpandSlot !== null ? Math.min(manualExpandSlot, chunkGEnd - chunkG0 - 1) : activeSlot;
+
+    document.getElementById('svgChunkLabel').textContent =
+      `Chunk g${chunkG0}..g${chunkGEnd - 1} (${sim.nGroups} groups/row · G=${sim.G}, gb=${sim.gb} beats/grp)`;
+    document.getElementById('btnAutoGrp').classList.toggle('hidden', expandAll || manualExpandSlot === null);
+
+    // Show live startup progress banner if still in S_IDLE / S_LOAD_ACT / waiting for first weight beat
+    const bannerEl = document.getElementById('loadPhaseBanner');
+    const waitingFirstBeat = (sim.state !== 'S_DONE' && ch.wBeatsConsumed === 0);
+    bannerEl.classList.toggle('hidden', !waitingFirstBeat);
+    if (waitingFirstBeat) {
+      let pct = 0, msg = '';
+      if (sim.state === 'S_IDLE') {
+        msg = 'S_IDLE · Press ▶ Play or +1 ▶ to start (or Skip to Beat 0)';
+      } else if (sim.state === 'S_LOAD_ACT') {
+        pct = Math.round((sim.actWrCnt / Math.max(1, sim.kb)) * 80);
+        msg = `Phase 1 (S_LOAD_ACT) · Loading & broadcasting act_mem BRAM: ${sim.actWrCnt}/${sim.kb} words (HBM in-flight: ${sim.actInFlight.length})`;
+      } else {
+        const remLat = ch.dmaInFlight.length > 0 ? Math.max(0, ch.dmaInFlight[0].readyAt - sim.cycle) : 0;
+        pct = 85 + Math.round(((hbmLatency - remLat) / Math.max(1, hbmLatency)) * 15);
+        msg = `Phase 2 (S_RUN) · Weight DMA AR burst in flight — Beat 0 (Scales) arrives in ${remLat} cyc`;
+      }
+      document.getElementById('loadPhaseText').textContent = msg;
+      document.getElementById('loadPhaseBar').style.width = `${Math.max(4, Math.min(100, pct))}%`;
+    }
+
+    const cols = [];
+    for (let s = 0; s < S_GROUPS; s++) {
+      const g = chunkG0 + s;
+      const validGrp = (g < chunkGEnd);
+      if (!validGrp) {
+        cols.push({ kind: 'pad', slot: s, group: g });
+      } else if (expandAll || s === expandedSlot) {
+        for (let b = 0; b < sim.gb; b++) {
+          cols.push({
+            kind: 'beat', slot: s, group: g, gBeat: b,
+            kBeat: g * sim.gb + b,
+            isGlast: (b === sim.gb - 1),
+            isRlast: (g * sim.gb + b === sim.kb - 1),
+            beatNumInChunk: 1 + s * sim.gb + b
+          });
+        }
+      } else {
+        cols.push({
+          kind: 'group', slot: s, group: g,
+          kBeatStart: g * sim.gb, kBeatEnd: (g + 1) * sim.gb - 1,
+          beatStart: 1 + s * sim.gb, beatEnd: (s + 1) * sim.gb
+        });
+      }
+    }
+
+    function stagesOnCol(col) {
+      const tags = [];
+      if (col.kind === 'beat') {
+        if (ch.s1.valid && ch.s1.tile === viewTile && ch.s1.kBeat === col.kBeat) tags.push({ t: 'S1', cls: 'chip-act' });
+        if (ch.m.valid  && ch.m.tile  === viewTile && ch.m.kBeat  === col.kBeat) tags.push({ t: 'M',  cls: 'chip-weight font-bold' });
+        if (ch.t1.valid && ch.t1.tile === viewTile && ch.t1.kBeat === col.kBeat) tags.push({ t: 'T1', cls: 'chip-weight' });
+        if (ch.s2.valid && ch.s2.tile === viewTile && ch.s2.kBeat === col.kBeat) tags.push({ t: 'S2', cls: 'chip-weight' });
+        if (ch.s3.valid && ch.s3.tile === viewTile && ch.s3.group === col.group && col.isGlast) tags.push({ t: 'S3', cls: 'chip-glast' });
+        if (ch.s4.valid && ch.s4.tile === viewTile && ch.s4.group === col.group && col.isGlast) tags.push({ t: 'DSP', cls: 'chip-rlast font-bold' });
+      } else if (col.kind === 'group') {
+        if (ch.s1.valid && ch.s1.tile === viewTile && ch.s1.group === col.group) tags.push({ t: 'S1', cls: 'chip-act' });
+        if (ch.m.valid  && ch.m.tile  === viewTile && ch.m.group  === col.group) tags.push({ t: 'M',  cls: 'chip-weight font-bold' });
+        if (ch.s3.valid && ch.s3.tile === viewTile && ch.s3.group === col.group) tags.push({ t: 'S3', cls: 'chip-glast' });
+        if (ch.s4.valid && ch.s4.tile === viewTile && ch.s4.group === col.group) tags.push({ t: 'DSP', cls: 'chip-rlast font-bold' });
+      }
+      return tags;
+    }
+
+    const colTracks = cols.map(col => {
+      if (col.kind === 'beat') {
+        const isM = (ch.m.valid && ch.m.tile === viewTile && ch.m.kBeat === col.kBeat);
+        return isM ? 'minmax(86px, 1.45fr)' : (col.isGlast ? 'minmax(64px, 1.05fr)' : 'minmax(52px, 1fr)');
+      }
+      if (col.kind === 'group') return 'minmax(88px, 1.3fr)';
+      return 'minmax(44px, 0.6fr)';
+    }).join(' ');
+    const tpl = `74px 116px ${colTracks} 78px`;
+
+    let bracketHtml = `<div class="grid gap-1 items-end mono text-xs" style="grid-template-columns: ${tpl};">
+      <div></div>
+      <div class="text-center text-[var(--muted-foreground)] font-semibold">Beat 0 · scales</div>`;
+    for (let s = 0; s < S_GROUPS; s++) {
+      const g = chunkG0 + s;
+      const validGrp = (g < chunkGEnd);
+      if (!validGrp) {
+        bracketHtml += `<div class="text-center text-[var(--muted-foreground)] opacity-60">pad</div>`;
+      } else if (expandAll || s === expandedSlot) {
+        const span = sim.gb;
+        const k0 = g * sim.G, k1 = (g + 1) * sim.G - 1;
+        bracketHtml += `<div style="grid-column: span ${span} / span ${span};" class="text-center pb-0.5 border-b-2 grp-${s}-text font-semibold truncate" title="Quant Group ${g}: k=${k0}..${k1} (${sim.G} weights/row)">
+          Group ${g} (k=${k0}..${k1})
+        </div>`;
+      } else {
+        bracketHtml += `<button data-expand-slot="${s}" class="expand-grp-btn text-center pb-0.5 border-b-2 grp-${s}-text font-semibold truncate hover:opacity-80 cursor-pointer" title="Click to expand Group ${g} beat-by-beat">
+          Grp ${g} ▸
+        </button>`;
+      }
+    }
+    const drainingPrevTile = (ch.yValid && ch.yTile !== viewTile);
+    bracketHtml += `<div class="text-center font-semibold">${drainingPrevTile ? `Out t${ch.yTile}!` : 'Out'}</div></div>`;
+
+    let hdrHtml = `<div class="grid gap-1 items-end mono text-xs pb-1" style="grid-template-columns: ${tpl};">
+      <div class="text-right pr-1.5 text-[var(--muted-foreground)]">Row / bits</div>
+      <div class="space-y-0.5">
+        ${ch.scaleLoadedThisCycle ? '<div class="text-center"><span class="px-1.5 rounded chip-scale font-bold">LOAD 512b</span></div>' : ''}
+        <div class="grid grid-cols-4 gap-0.5 text-center font-semibold">
+          ${[0,1,2,3].map(s => {
+            const g = chunkG0 + s;
+            const active = (!ch.expectScale && ch.gSlot === s && sim.state === 'S_RUN');
+            return `<div class="rounded py-0.5 ${g < chunkGEnd ? `grp-${s}-text ${active ? 'underline font-bold' : ''}` : 'text-[var(--muted-foreground)] opacity-50'}">${g < chunkGEnd ? 'g' + g : '—'}</div>`;
+          }).join('')}
+        </div>
+      </div>`;
+
+    for (const col of cols) {
+      const tags = stagesOnCol(col);
+      const tagStrip = tags.length > 0
+        ? `<div class="flex flex-wrap justify-center gap-0.5 mb-0.5">${tags.map(tg => `<span class="px-1 rounded text-xs leading-tight ${tg.cls}">${tg.t}</span>`).join('')}</div>`
+        : '';
+      if (col.kind === 'beat') {
+        hdrHtml += `<div class="text-center leading-tight">
+          ${tagStrip}
+          <div class="font-semibold ${col.isGlast ? `grp-${col.slot}-text` : ''}">B${col.beatNumInChunk}${col.isGlast ? '★' : ''}</div>
+          <div class="text-[var(--muted-foreground)]">k${col.kBeat * P}..</div>
+        </div>`;
+      } else if (col.kind === 'group') {
+        hdrHtml += `<div class="text-center leading-tight">
+          ${tagStrip}
+          <div class="font-semibold grp-${col.slot}-text">B${col.beatStart}..${col.beatEnd}</div>
+          <div class="text-[var(--muted-foreground)]">${sim.G}×i4</div>
+        </div>`;
+      } else {
+        hdrHtml += `<div class="text-center text-[var(--muted-foreground)] opacity-40">—</div>`;
+      }
+    }
+    hdrHtml += `<div class="text-center text-[var(--muted-foreground)]">int64</div></div>`;
+
+    let rowsHtml = '';
+    for (let r = 0; r < R; r++) {
+      const gRow = selectedBank * sim.rowsPerCh + viewTile * R + r;
+      const isRowSel = (r === selectedRow);
+      const scaleActive = ch.scaleLoadedThisCycle;
+
+      let scaleCells = '';
+      for (let s = 0; s < S_GROUPS; s++) {
+        const g = chunkG0 + s;
+        const valid = (g < chunkGEnd);
+        const isLiveSlot = (valid && !ch.expectScale && ch.gSlot === s && sim.state === 'S_RUN');
+        const cls = !valid ? 'chip-idle opacity-40' :
+                    (scaleActive ? `grp-${s}-strong font-bold` :
+                    (isLiveSlot ? `grp-${s}-med font-semibold` : `grp-${s}-soft`));
+        const scVal = valid ? computeScaleVal(selectedBank, viewTile, g, r) : 0;
+        scaleCells += `<div class="rounded text-center py-1 truncate ${cls}" title="Row ${r}, Group ${g} scale m${r}${g} = ${scVal} (uint16)">${valid ? `m${r}${g}` : '0'}</div>`;
+      }
+
+      let bodyCells = '';
+      // Track latest kBeat that has already passed Stage S2 in this tile so completed beats visibly dim
+      const latestS2K = (ch.s2.valid && ch.s2.tile === viewTile) ? ch.s2.kBeat :
+                        (ch.s3.valid && ch.s3.tile === viewTile) ? ch.s3.kBeat :
+                        (ch.s4.valid && ch.s4.tile === viewTile) ? ch.s4.kBeat : -1;
+      for (const col of cols) {
+        if (col.kind === 'pad') {
+          bodyCells += `<div class="rounded chip-idle opacity-30 py-1 text-center">·</div>`;
+        } else if (col.kind === 'beat') {
+          const isM = (ch.m.valid && ch.m.tile === viewTile && ch.m.kBeat === col.kBeat);
+          const isS1 = (ch.s1.valid && ch.s1.tile === viewTile && ch.s1.kBeat === col.kBeat);
+          const isT1 = (ch.t1.valid && ch.t1.tile === viewTile && ch.t1.kBeat === col.kBeat);
+          const isS2 = (ch.s2.valid && ch.s2.tile === viewTile && ch.s2.kBeat === col.kBeat);
+          const isDsp = (ch.s4.valid && ch.s4.tile === viewTile && ch.s4.group === col.group && col.isGlast);
+          const isStall = !ch.advance && (isM || isS1 || isDsp);
+          const isDone = (latestS2K >= 0 && col.kBeat < latestS2K && !isDsp);
+
+          if (isM) {
+            let pips = '';
+            for (let p = 0; p < P; p++) {
+              const wv = laneWeight(selectedBank, viewTile, col.kBeat, r, p);
+              const xv = laneAct(col.kBeat, p);
+              const prod = wv * xv;
+              const bg = isStall ? 'var(--error)' :
+                         (prod > 0 ? 'var(--chart-1)' :
+                         (prod < 0 ? 'var(--chart-4)' : 'var(--border)'));
+              const op = Math.min(1, 0.4 + Math.abs(prod) / 200);
+              pips += `<div class="mac-pip" style="background:${bg}; opacity:${op.toFixed(2)}" title="MAC [r${r}, lane ${p}]: w=${wv} × x=${xv} = ${prod}"></div>`;
+            }
+            bodyCells += `
+              <div class="rounded px-1 py-0.5 ${isStall ? 'chip-stall' : `grp-${col.slot}-strong col-active-m`} flex flex-col justify-center gap-0.5" title="Row ${r} · 16 MAC lanes active (sum=${ch.m.rows[r]})">
+                <div class="grid grid-cols-8 gap-0.5">${pips}</div>
+              </div>`;
+          } else {
+            const cls = isStall ? 'chip-stall' :
+                        isDsp ? 'chip-rlast font-bold col-active-dsp' :
+                        isS1 ? `grp-${col.slot}-strong font-semibold` :
+                        (isT1 || isS2) ? `grp-${col.slot}-med font-semibold` :
+                        (col.isGlast ? `grp-${col.slot}-med ${isDone ? 'beat-done' : ''}` : `grp-${col.slot}-soft ${isDone ? 'beat-done' : ''}`);
+            const lbl = isDsp ? `×m${r}${col.group}` : (isS1 ? `S1:16` : (isT1 ? `T1` : (isS2 ? `S2` : (col.isGlast ? `16·×m` : `16×i4`))));
+            bodyCells += `<div class="rounded py-1 text-center truncate ${cls}" title="Row ${r}, Group ${col.group}, Beat k=${col.kBeat * P}..${col.kBeat * P + 15} (16 × int4)">${lbl}</div>`;
+          }
+        } else {
+          const isDsp = (ch.s4.valid && ch.s4.tile === viewTile && ch.s4.group === col.group);
+          const grpDone = (activeGroup > col.group);
+          const cls = isDsp ? 'chip-rlast font-bold col-active-dsp' : `grp-${col.slot}-soft hover:opacity-90 cursor-pointer ${grpDone ? 'beat-done' : ''}`;
+          bodyCells += `<div data-expand-slot="${col.slot}" class="expand-grp-btn rounded py-1 text-center truncate ${cls}" title="Click to expand Group ${col.group} (${sim.G} weights · ×m${r}${col.group})">${grpDone ? '✓ ' : ''}${sim.G}×i4·×m${r}${col.group}</div>`;
+        }
+      }
+
+      const yTileForDisplay = ch.yValid ? ch.yTile : viewTile;
+      const yGlobalRow = selectedBank * sim.rowsPerCh + yTileForDisplay * R + r;
+      const yTxt = ch.yValid ? fmtCompact(ch.yData[r]) : fmtCompact(ch.acc[r]);
+      const yCls = ch.yValid ? 'chip-rlast font-bold col-active-dsp' : (ch.acc[r] !== 0 ? 'chip-weight' : 'chip-idle');
+      const yTitle = ch.yValid
+        ? `Tile ${ch.yTile} DONE → y[${yGlobalRow}] = ${ch.yData[r]} (48b→int64, zero-bubble overlap)`
+        : `Tile ${viewTile} S5 48b acc for y[${yGlobalRow}] = ${ch.acc[r]}`;
+
+      rowsHtml += `
+        <div data-selrow="${r}" class="svg-row grid gap-1 items-center mono text-xs px-1 py-0.5 cursor-pointer ${isRowSel ? 'row-hl' : ''}" style="grid-template-columns: ${tpl};">
+          <div class="text-right pr-1.5 leading-tight">
+            <div class="font-semibold ${isRowSel ? 'grp-0-text' : ''}">Row ${r}</div>
+            <div class="text-[var(--muted-foreground)]">[${(r+1)*64-1}:${r*64}]</div>
+          </div>
+          <div class="grid grid-cols-4 gap-0.5 ${scaleActive ? 'col-active-scale' : ''}">${scaleCells}</div>
+          ${bodyCells}
+          <div class="rounded py-1 px-1 text-center truncate ${yCls}" title="${yTitle}">→ ${yTxt}</div>
+        </div>`;
+    }
+
+    let bramHtml = `
+      <div class="grid gap-1 items-center mono text-xs pt-2 mt-1 border-t border-[var(--border)]" style="grid-template-columns: ${tpl};">
+        <div class="text-right pr-1.5 leading-tight">
+          <div class="font-semibold">act_mem ↑</div>
+          <div class="text-[var(--muted-foreground)]">${sim.actWrCnt}/${sim.kb}</div>
+        </div>
+        <div class="rounded py-1 px-1 text-center ${ch.scaleLoadedThisCycle ? 'chip-scale font-semibold' : 'chip-idle'} truncate" title="Beat 0 loads scale_buf (32 x uint16, 0 MACs)">
+          → scale_buf
+        </div>`;
+
+    for (const col of cols) {
+      if (col.kind === 'pad') {
+        bramHtml += `<div class="text-center text-[var(--muted-foreground)] opacity-40">—</div>`;
+      } else if (col.kind === 'beat') {
+        // act_mem is SDP (1W/1R): single 128-bit read port feeds S1 (s1_x <= act_mem[k_beat_cnt])
+        const isRd = (sim.state === 'S_RUN' && ch.s1.valid && ch.s1.tile === viewTile && ch.s1.kBeat === col.kBeat);
+        const isLoaded = (sim.actWrCnt > col.kBeat);
+        const cls = isRd ? 'chip-act font-semibold' : (isLoaded ? 'border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]' : 'chip-idle');
+        bramHtml += `<div class="rounded py-1 text-center truncate ${cls}" title="Shared SDP BRAM act_mem[${col.kBeat}] = x[${col.kBeat*P}..${col.kBeat*P+15}] (1 read/cycle into S1, broadcast ↑ to all 8 rows)">↑ act[${col.kBeat}]</div>`;
+      } else {
+        const isLoaded = (sim.actWrCnt > col.kBeatEnd);
+        bramHtml += `<div class="rounded py-1 text-center truncate ${isLoaded ? 'border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]' : 'chip-idle'}" title="Shared SDP BRAM words act[${col.kBeatStart}..${col.kBeatEnd}]">↑ act[${col.kBeatStart}..${col.kBeatEnd}]</div>`;
+      }
+    }
+    bramHtml += `<div class="text-center text-[var(--muted-foreground)]">128b×8</div></div>`;
+
+    const svgEl = document.getElementById('svgStreamGrid');
+    svgEl.innerHTML = bracketHtml + hdrHtml + rowsHtml + bramHtml;
+
+    svgEl.querySelectorAll('.svg-row').forEach(el => {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('.expand-grp-btn')) return;
+        selectedRow = Number(el.dataset.selrow);
+        renderBankTop();
+      });
+    });
+    svgEl.querySelectorAll('.expand-grp-btn').forEach(el => {
+      el.addEventListener('click', () => {
+        manualExpandSlot = Number(el.dataset.expandSlot);
+        renderBankTop();
+      });
+    });
+
+    const r = selectedRow;
+    const gRow = selectedBank * sim.rowsPerCh + viewTile * R + r;
+    const mActive = ch.m.valid;
+    const mK = ch.m.kBeat;
+    const mT = ch.m.tile;
+    const stripEl = document.getElementById('rowMacStrip');
+
+    if (mActive) {
+      let laneCards = '';
+      for (let p = 0; p < P; p++) {
+        const wv = laneWeight(selectedBank, mT, mK, r, p);
+        const xv = laneAct(mK, p);
+        const pv = wv * xv;
+        laneCards += `
+          <div class="p-1 rounded text-center border border-[var(--border)] bg-[var(--card)] leading-tight" title="Row ${r} Lane ${p}: w=${wv} (int4) × x=${xv} (int8) = ${pv}">
+            <div class="text-[var(--muted-foreground)]">${wv}×${xv}</div>
+            <div class="font-semibold text-[var(--foreground)]">${pv}</div>
+          </div>`;
+      }
+      stripEl.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mono text-xs">
+          <span><strong class="grp-0-text">Row ${r} (#${gRow}) · 16 MAC Lanes in Stage M</strong> (g${ch.m.group}, k=${mK*P}..${mK*P+15}):</span>
+          <span>16-lane sum = <strong>${ch.m.rows[r]}</strong> · S3 psum = <strong>${ch.s3.valid ? ch.s3.rows[r] + ' (GL)' : ch.psum[r]}</strong> · S4 DSP = <strong>${ch.s4.valid ? fmtCompact(ch.s4.rows[r]) : 'idle'}</strong> · S5 acc = <strong>${fmtCompact(ch.acc[r])}</strong></span>
+        </div>
+        <div class="overflow-x-auto"><div class="grid grid-cols-16 gap-1 mono text-xs min-w-[820px]">${laneCards}</div></div>`;
+    } else {
+      stripEl.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mono text-xs text-[var(--muted-foreground)]">
+          <span><strong class="text-[var(--foreground)]">Row ${r} (#${gRow}) · 16 MAC Lanes</strong> — ${ch.scaleLoadedThisCycle ? 'Beat 0 scale load cycle (loading scale_buf, 0 MACs this cycle)' : 'Stage M idle (press ⏭ To 1st Beat or +1 ▶ to see all 128 MAC lanes fire)'}</span>
+          <span>S3 psum = ${ch.psum[r]} · S5 acc = ${fmtCompact(ch.acc[r])}</span>
+        </div>`;
+    }
+  }
+
+  function renderFullMacMatrix(ch) {
+    const mActive = ch.m.valid;
+    const mTile = ch.m.tile;
+    const mKBeat = ch.m.kBeat;
+    const mClass = !ch.advance ? 'chip-stall' :
+                   (!mActive ? (ch.scaleLoadedThisCycle ? 'chip-scale' : 'chip-idle') :
+                   (ch.m.rlast ? 'chip-rlast' : (ch.m.glast ? 'chip-glast' : 'chip-weight')));
+
+    let gridHtml = `
+      <div class="grid gap-1 items-center mono text-xs" style="grid-template-columns: 62px repeat(16, minmax(0, 1fr)) 62px 64px 68px 72px;">
+        <div class="text-[var(--muted-foreground)] font-semibold">s1_x ↓</div>
+        ${Array.from({ length: P }, (_, p) => {
+          const xv = mActive ? laneAct(mKBeat, p) : null;
+          return `<div class="text-center py-0.5 rounded ${mActive ? 'chip-act font-semibold' : 'chip-idle'}">${xv !== null ? xv : 'x' + p}</div>`;
+        }).join('')}
+        <div class="text-center text-[var(--muted-foreground)] font-semibold">S2 sum</div>
+        <div class="text-center text-[var(--muted-foreground)] font-semibold">S3 psum</div>
+        <div class="text-center text-[var(--muted-foreground)] font-semibold">S4 DSP</div>
+        <div class="text-center text-[var(--muted-foreground)] font-semibold">S5 acc/y</div>
+      </div>`;
+
+    for (let r = 0; r < R; r++) {
+      const gRow = selectedBank * sim.rowsPerCh + (mActive ? mTile : ch.curTile) * R + r;
+      let laneCells = '';
+      for (let p = 0; p < P; p++) {
+        const wv = mActive ? laneWeight(selectedBank, mTile, mKBeat, r, p) : null;
+        const xv = mActive ? laneAct(mKBeat, p) : null;
+        const pv = mActive ? (wv * xv) : null;
+        const isSel = (selectedLane.r === r && selectedLane.p === p);
+        const txt = !mActive ? '·' : (macViewMode === 'prod' ? `${pv}` : `${wv}`);
+        laneCells += `<div class="mac-cell ${mClass} ${isSel ? 'mac-sel' : ''} text-center py-0.5 rounded truncate" data-r="${r}" data-p="${p}">${txt}</div>`;
+      }
+      gridHtml += `
+        <div class="grid gap-1 items-center mono text-xs" style="grid-template-columns: 62px repeat(16, minmax(0, 1fr)) 62px 64px 68px 72px;">
+          <div class="text-[var(--muted-foreground)] truncate">r${r} <span class="opacity-70">#${gRow}</span></div>
+          ${laneCells}
+          <div class="text-center py-0.5 rounded truncate ${stageBadgeClass(ch.s2, ch.advance)}">${ch.s2.valid ? fmtCompact(ch.s2.rows[r]) : '—'}</div>
+          <div class="text-center py-0.5 rounded truncate ${ch.s3.valid ? stageBadgeClass(ch.s3, ch.advance) : 'chip-idle'}">${ch.s3.valid ? fmtCompact(ch.s3.rows[r]) : fmtCompact(ch.psum[r])}</div>
+          <div class="text-center py-0.5 rounded truncate ${stageBadgeClass(ch.s4, ch.advance)}">${ch.s4.valid ? fmtCompact(ch.s4.rows[r]) : '—'}</div>
+          <div class="text-center py-0.5 rounded truncate ${ch.yValid ? 'chip-rlast font-semibold' : 'chip-idle'}">${ch.yValid ? fmtCompact(ch.yData[r]) : fmtCompact(ch.acc[r])}</div>
+        </div>`;
+    }
+
+    const macGridEl = document.getElementById('macArrayGrid');
+    macGridEl.innerHTML = gridHtml;
+    macGridEl.querySelectorAll('.mac-cell').forEach(el => {
+      el.addEventListener('click', () => {
+        selectedLane = { r: Number(el.dataset.r), p: Number(el.dataset.p) };
+        renderBankTop();
+      });
+    });
+
+    const sr = selectedLane.r, sp = selectedLane.p;
+    const bitLo = (sr * P + sp) * 4;
+    const inspEl = document.getElementById('macLaneInspector');
+    if (mActive) {
+      const wv = laneWeight(selectedBank, mTile, mKBeat, sr, sp);
+      const xv = laneAct(mKBeat, sp);
+      inspEl.innerHTML = `<span>Selected MAC <strong class="text-[var(--foreground)]">[r${sr}, lane ${sp}]</strong>: w=${wv} (s1_w[${bitLo+3}:${bitLo}]) × x=${xv} (s1_x[${sp*8+7}:${sp*8}]) = <strong class="text-[var(--primary)]">${wv*xv}</strong></span><span>Row ${sr} sum = <strong class="text-[var(--foreground)]">${ch.m.rows[sr]}</strong></span>`;
+    } else {
+      inspEl.innerHTML = `<span>Selected MAC [r${sr}, lane ${sp}] · s1_w[${bitLo+3}:${bitLo}] × s1_x[${sp*8+7}:${sp*8}] · Idle</span><span>(* use_dsp = "no" *)</span>`;
+    }
+  }
+
+  function renderWireInspector() {
+    const ch = sim.channels[selectedBank];
+    document.getElementById('wireBankLabel').textContent = `CH ${selectedBank}`;
+    const typeEl = document.getElementById('wireBeatType');
+    const descEl = document.getElementById('wireDesc');
+    const mapEl = document.getElementById('wireBitMap');
+
+    const beat = ch.lastInBeat;
+    if (!beat) {
+      typeEl.textContent = sim.state === 'S_LOAD_ACT' ? 'ACT_LOAD' : 'IDLE';
+      typeEl.className = 'mono text-xs px-2 py-0.5 rounded ' + (sim.state === 'S_LOAD_ACT' ? 'chip-act' : 'chip-idle');
+      descEl.textContent = sim.state === 'S_LOAD_ACT'
+        ? 'Unpacking 512b activation beat (64 × int8) into 4 × 128b BRAM writes across all 4 channels.'
+        : 'Waiting for next 512b beat from axi_rd_dma_512.';
+      mapEl.innerHTML = `<div class="grid grid-cols-4 gap-1.5 mono text-xs">${[3,2,1,0].map(i => `<div class="p-1.5 rounded text-center ${sim.actSubActive === i ? 'chip-act font-semibold' : 'chip-idle'}">act[${i*16+15}:${i*16}]<br/>128b</div>`).join('')}</div>`;
+      return;
+    }
+
+    if (beat.isScale) {
+      typeEl.textContent = 'SCALE BEAT (512b)';
+      typeEl.className = 'mono text-xs px-2 py-0.5 rounded chip-scale font-semibold';
+      descEl.textContent = `Tile ${beat.tile} · Loads uint16 scales for groups [${beat.g0}..${beat.gEnd - 1}] × 8 rows into scale_buf in 1 cycle.`;
+      mapEl.innerHTML = `<div class="grid grid-cols-4 gap-1.5 mono text-xs">${[3,2,1,0].map(s => {
+        const g = beat.g0 + s;
+        const used = g < beat.gEnd;
+        return `<div class="p-1.5 rounded text-center ${used ? `grp-${s}-med` : 'chip-idle'}"><div class="font-semibold">slot ${s} (${used ? 'g' + g : 'pad'})</div><div class="opacity-80">[${(s+1)*128-1}:${s*128}]</div><div class="opacity-70">8×u16 r0..7</div></div>`;
+      }).join('')}</div>`;
+    } else {
+      typeEl.textContent = beat.inRlast ? 'WEIGHT · RLAST' : (beat.inGlast ? 'WEIGHT · GLAST' : 'WEIGHT BEAT (512b)');
+      typeEl.className = 'mono text-xs px-2 py-0.5 rounded font-semibold ' + (beat.inRlast ? 'chip-rlast' : `grp-${beat.gSlot}-med`);
+      descEl.textContent = `Tile ${beat.tile} · Group ${beat.group} (slot ${beat.gSlot}) · k_beat ${beat.kBeat}/${sim.kb} · 8 rows × 16 int4 = 128 weights.`;
+      mapEl.innerHTML = `<div class="grid grid-cols-4 gap-1.5 mono text-xs">${[7,6,5,4,3,2,1,0].map(r => `<div class="p-1 rounded text-center ${beat.inRlast ? 'chip-rlast' : `grp-${beat.gSlot}-soft`}"><span class="font-semibold">r${r}</span> <span class="opacity-80">[${(r+1)*64-1}:${r*64}]</span></div>`).join('')}</div>`;
+    }
+  }
+
+  function renderWaveform() {
+    const tracks = [
+      { label: 'm_axi_io', key: 'io' },
+      { label: `CH${selectedBank} DMA R`, key: 'dmaR' },
+      { label: `CH${selectedBank} Bank In`, key: 'bankIn' },
+      { label: `CH${selectedBank} S4 DSP`, key: 'dspS4' },
+      { label: `CH${selectedBank} Y Out`, key: 'yOut' }
+    ];
+    const padCount = Math.max(0, 28 - sim.history.length);
+    const colorMap = { act: 'dot-act', scale: 'dot-scale', weight: 'dot-weight', glast: 'dot-glast', rlast: 'dot-rlast', write: 'dot-write', stall: 'dot-stall', idle: 'dot-idle' };
+    document.getElementById('waveformBox').innerHTML = tracks.map(tr => {
+      let cells = '';
+      for (let i = 0; i < padCount; i++) cells += `<div class="pipe-cell dot-idle opacity-30"></div>`;
+      for (const h of sim.history) cells += `<div class="pipe-cell ${colorMap[h[tr.key]] || 'dot-idle'}" title="cyc ${h.cycle}: ${h[tr.key]}"></div>`;
+      return `<div class="flex items-center gap-2"><span class="mono text-xs text-[var(--muted-foreground)] w-24 shrink-0 text-right">${tr.label}</span><div class="flex items-center gap-1">${cells}</div></div>`;
+    }).join('');
+  }
+
+  function renderHbmBottom(tgt) {
+    document.getElementById('ioPortLabel').textContent = tgt.ioPort;
+    const ioBadge = document.getElementById('ioDirBadge');
+    ioBadge.textContent = sim.lastIoEvent;
+    ioBadge.className = 'mono text-xs px-1.5 py-0.5 rounded ' + (
+      sim.lastIoEvent.startsWith('ACT') ? 'chip-act' :
+      sim.lastIoEvent.startsWith('Y_') ? 'chip-rlast' :
+      sim.lastIoEvent === 'IO_STALL' ? 'chip-stall' : 'chip-idle'
+    );
+    document.getElementById('actDmaCount').textContent = `${sim.actFifo.length} / ${ACT_DMA_FIFO_DEPTH}`;
+    document.getElementById('actDmaBar').style.width = `${(sim.actFifo.length / ACT_DMA_FIFO_DEPTH) * 100}%`;
+
+    const actBadge = document.getElementById('actBcastBadge');
+    actBadge.textContent = sim.actWeThisCycle ? `act_we=1 @ [${sim.actWrCnt - 1}]` : 'act_we=0';
+    actBadge.className = 'mono text-xs px-1.5 py-0.5 rounded ' + (sim.actWeThisCycle ? 'chip-act' : 'chip-idle');
+    for (let i = 0; i < 4; i++) {
+      document.getElementById('actSub' + i).className = 'mono text-xs text-center py-1 rounded border ' + (
+        sim.actSubActive === i ? 'chip-act font-semibold' : 'border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]'
+      );
+    }
+
+    const ywBadge = document.getElementById('ywStateBadge');
+    ywBadge.textContent = sim.ywState;
+    ywBadge.className = 'mono text-xs px-1.5 py-0.5 rounded ' + (sim.ywState === 'YW_IDLE' ? 'chip-idle' : (stalls.io ? 'chip-stall' : 'chip-rlast'));
+    document.getElementById('ywRrVal').textContent = `CH${sim.ywRr}`;
+    document.getElementById('ywChVal').textContent = sim.ywState === 'YW_IDLE' ? '—' : `CH${sim.ywCh}`;
+    document.getElementById('ywBurstVal').textContent = sim.ywState === 'YW_IDLE' ? '0/0' : `${sim.ywBl - sim.ywRem}/${sim.ywBl}`;
+
+    const container = document.getElementById('channelsContainer');
+    let html = '';
+    for (let c = 0; c < C; c++) {
+      const ch = sim.channels[c];
+      const isSel = (c === selectedBank);
+      const rowStart = c * sim.rowsPerCh;
+      const rowEnd = rowStart + sim.rowsPerCh - 1;
+      const storedPct = (ch.dmaFifo.length / W_DMA_FIFO_DEPTH) * 100;
+      const resPct = (ch.dmaReserved / W_DMA_FIFO_DEPTH) * 100;
+      const yPct = (ch.yFifo.length / yFifoDepth) * 100;
+      const yThreshPct = Math.min(100, (Y_MAX_BURST / yFifoDepth) * 100);
+      const isStalled = stalls['w' + c] || ch.dmaStalledRefresh;
+      const isActiveWriter = (sim.ywState !== 'YW_IDLE' && sim.ywCh === c);
+
+      const stages = [
+        { k: 'S1', st: ch.s1 }, { k: 'M', st: ch.m }, { k: 'T1', st: ch.t1 },
+        { k: 'S2', st: ch.s2 }, { k: 'S3', st: ch.s3 }, { k: 'S4', st: ch.s4 },
+        { k: 'S5', st: { valid: ch.yValid, rlast: ch.yValid, glast: false } }
+      ];
+      const stageHtml = stages.map(({ k, st }) => {
+        const cls = !ch.advance ? 'chip-stall' : (!st.valid ? 'chip-idle' : (st.rlast ? 'chip-rlast' : (st.glast ? 'chip-glast' : 'chip-weight')));
+        return `<div class="mono text-xs text-center py-0.5 rounded ${cls}">${k}</div>`;
+      }).join('');
+
+      html += `
+      <div class="bank-card ${isSel ? 'selected' : ''} grid grid-cols-1 lg:grid-cols-12 gap-2.5 p-2 rounded-lg bg-[var(--background)] border border-[var(--border)]" data-bank="${c}">
+        <div class="lg:col-span-2 flex flex-col justify-between p-2 rounded bg-[var(--card)] border border-[var(--border)]">
+          <div class="flex items-center justify-between gap-1">
+            <span class="mono text-xs font-semibold">${tgt.wPorts[c]}</span>
+            <span class="mono text-xs px-1.5 py-0.5 rounded ${isStalled ? 'chip-stall' : (ch.dmaRFiredThisCycle ? 'chip-weight' : 'chip-idle')}">
+              ${isStalled ? (stalls['w'+c] ? 'STALL' : 'tRFC') : (ch.dmaRFiredThisCycle ? 'R 512b' : (ch.dmaInFlight.length > 0 ? 'IN-FLT' : 'IDLE'))}
+            </span>
+          </div>
+          <div class="mono text-xs text-[var(--muted-foreground)] mt-1">rows ${rowStart}..${rowEnd} · flt ${ch.dmaInFlight.length}</div>
+        </div>
+
+        <div class="lg:col-span-3 flex flex-col justify-between p-2 rounded bg-[var(--card)] border border-[var(--border)]">
+          <div class="flex items-center justify-between text-xs">
+            <span class="mono font-semibold">axi_rd_dma_512</span>
+            <span class="mono text-[var(--muted-foreground)]">${ch.dmaFifo.length}/${ch.dmaReserved}/128</span>
+          </div>
+          <div class="relative w-full h-2.5 rounded bg-[var(--background)] border border-[var(--border)] overflow-hidden my-1">
+            <div class="absolute inset-y-0 left-0" style="width:${resPct}%; background: color-mix(in srgb, var(--chart-1) 28%, transparent);"></div>
+            <div class="absolute inset-y-0 left-0" style="width:${storedPct}%; background: var(--chart-1);"></div>
+          </div>
+          <div class="flex justify-between mono text-xs text-[var(--muted-foreground)]">
+            <span>stored=${ch.dmaFifo.length}</span>
+            <span>free=${W_DMA_FIFO_DEPTH - ch.dmaReserved}</span>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 flex flex-col justify-between p-2 rounded bg-[var(--card)] border border-[var(--border)]">
+          <div class="flex items-center justify-between gap-1 mb-1">
+            <span class="mono text-xs font-semibold">bank[${c}] ${isSel ? '★ focused' : ''}</span>
+            <span class="mono text-xs text-[var(--muted-foreground)]">tile ${ch.curTile}/${sim.tilesPerCh} · ${ch.m.valid ? '128 MACs' : (ch.scaleLoadedThisCycle ? 'SCALE' : 'idle')}</span>
+          </div>
+          <div class="grid grid-cols-7 gap-1">${stageHtml}</div>
+        </div>
+
+        <div class="lg:col-span-2 flex flex-col justify-between p-2 rounded bg-[var(--card)] border ${isActiveWriter ? 'border-[var(--success)]' : 'border-[var(--border)]'}">
+          <div class="flex items-center justify-between text-xs">
+            <span class="mono font-semibold">y_fifo[${c}]</span>
+            <span class="mono ${ch.yFifo.length >= yFifoDepth ? 'text-[var(--error)] font-semibold' : 'text-[var(--muted-foreground)]'}">${ch.yFifo.length}/${yFifoDepth}</span>
+          </div>
+          <div class="relative w-full h-2.5 rounded bg-[var(--background)] border border-[var(--border)] overflow-hidden my-1">
+            <div class="absolute inset-y-0 left-0" style="width:${yPct}%; background: ${ch.yFifo.length >= yFifoDepth ? 'var(--error)' : 'var(--success)'};"></div>
+            <div class="absolute inset-y-0 w-0.5 bg-[var(--foreground)] opacity-60" style="left:${yThreshPct}%"></div>
+          </div>
+          <div class="flex justify-between mono text-xs text-[var(--muted-foreground)]">
+            <span>${isActiveWriter ? 'DRAIN' : (ch.yChLeft === 0 ? 'DONE' : 'rem ' + ch.yChLeft)}</span>
+            <span>${ch.yBeatsWritten * R}y</span>
+          </div>
+        </div>
+      </div>`;
+    }
+    container.innerHTML = html;
+    container.querySelectorAll('.bank-card').forEach(el => {
+      el.addEventListener('click', () => { selectedBank = Number(el.dataset.bank); render(); });
+    });
+  }
+
+  let pkState = { G: 128, C: 4, N: 4096, K: 4096 };
+  function renderPackingTab() {
+    const { G, C: chs, N, K } = pkState;
+    const gb = G / P;
+    const nGroups = Math.ceil(K / G);
+    const scaleBeatsPerTile = Math.ceil(nGroups / S_GROUPS);
+    const weightBeatsPerTile = K / P;
+    const beatsPerTile = scaleBeatsPerTile + weightBeatsPerTile;
+    const tilesTotal = Math.ceil(N / R);
+    const totalBeats = tilesTotal * beatsPerTile;
+    const bpw = (totalBeats * 512) / (N * K);
+    const util = (weightBeatsPerTile / beatsPerTile) * 100;
+    const savings = (1 - bpw / 8.0) * 100;
+    const macsPerCyc = chs * R * P;
+    const peakHbmGBs = chs * 14.4;
+    const packedMB = (totalBeats * 64) / 1e6;
+    const estMs = (packedMB / 1e3) / (peakHbmGBs * 0.95) * 1e3;
+
+    document.getElementById('pkGVal').textContent = G;
+    document.getElementById('pkCVal').textContent = `${chs} PCs (${fmtInt(macsPerCyc)} MACs/cyc)`;
+    document.getElementById('pkNVal').textContent = fmtInt(N);
+    document.getElementById('pkKVal').textContent = fmtInt(K);
+
+    document.getElementById('pkMetrics').innerHTML = [
+      { k: 'Packed Density', v: `${bpw.toFixed(3)} b/w`, s: `${savings.toFixed(1)}% smaller than Lab 7` },
+      { k: 'Compute Duty Cycle', v: `${util.toFixed(1)}%`, s: `${weightBeatsPerTile}/${beatsPerTile} beats/tile` },
+      { k: 'Packed Matrix Size', v: `${packedMB.toFixed(2)} MB`, s: `${(packedMB / chs).toFixed(2)} MB / PC` },
+      { k: 'Peak HBM2 BW', v: `${peakHbmGBs.toFixed(1)} GB/s`, s: `~${estMs.toFixed(3)} ms @ 95%` }
+    ].map(m => `<div class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]"><div class="text-xs text-[var(--muted-foreground)]">${m.k}</div><div class="mono text-base font-semibold mt-0.5">${m.v}</div><div class="text-xs text-[var(--muted-foreground)] mt-0.5">${m.s}</div></div>`).join('');
+
+    const wCount = Math.min(32, 4 * gb);
+    const extraNote = (4 * gb > 32) ? ` (+${4 * gb - 32} more)` : '';
+    let lab9Beats = `<div class="px-2 py-1 rounded mono text-xs chip-scale font-semibold">S</div>`;
+    for (let i = 0; i < wCount; i++) {
+      const grpSlot = Math.floor(i / gb) % 4;
+      lab9Beats += `<div class="px-1.5 py-1 rounded mono text-xs ${((i + 1) % gb === 0) ? `grp-${grpSlot}-strong font-semibold` : `grp-${grpSlot}-soft`}">W</div>`;
+    }
+    document.getElementById('pkStreamViz').innerHTML = `
+      <div class="p-3 rounded bg-[var(--background)] border border-[var(--border)] space-y-2">
+        <div class="flex items-center justify-between text-xs"><span class="font-semibold">Lab 9 Interleaved Stream (1 scale + ${4 * gb} weight = ${1 + 4 * gb} beats / ${fmtInt(4 * G * R)} weights)</span><span class="mono text-[var(--success)] font-semibold">${bpw.toFixed(3)} b/w</span></div>
+        <div class="flex flex-wrap gap-1">${lab9Beats}${extraNote ? `<span class="mono text-xs text-[var(--muted-foreground)] self-center ml-1">${extraNote}</span>` : ''}</div>
+      </div>
+      <div class="p-3 rounded bg-[var(--background)] border border-[var(--border)] space-y-2">
+        <div class="flex items-center justify-between text-xs"><span class="font-semibold">Lab 7 4× Padded Stream (4 × (64b w + 16b scale + 48b zero pad))</span><span class="mono text-[var(--error)] font-semibold">8.000 b/w</span></div>
+        <div class="grid grid-cols-4 gap-1.5 mono text-xs">${[0,1,2,3].map(() => `<div class="p-1.5 rounded border border-[var(--border)] bg-[var(--card)] flex items-center justify-between gap-1"><span class="px-1 rounded chip-weight">64b W</span><span class="px-1 rounded chip-scale">16b S</span><span class="px-1 rounded chip-stall">48b 0</span></div>`).join('')}</div>
+      </div>`;
+
+    // Calibrated to measured U50 routed kernel-only at C=4: 33,524 LUT (incl. 7,168 LUTRAM FIFOs), 16,944 FF, 8 BRAM36, 32 DSP48E2
+    const luts = Math.round(3524 + chs * 7500);
+    const ffs  = Math.round(2504 + chs * 3610);
+    const dsps = chs * R;
+    const brams = chs * 2;
+    document.getElementById('pkSlrNote').textContent = chs >= 16 ? 'Needs SLR0→SLR1/2 AXI reg slices' : 'Fits in SLR0 beside HBM2';
+    document.getElementById('pkResourceBars').innerHTML = [
+      { label: `LUTs (~${fmtInt(luts)} / 1,303,680 · incl. LUTRAM FIFOs)`, pct: (luts / 1303680) * 100, col: 'var(--chart-1)' },
+      { label: `FFs (~${fmtInt(ffs)} / 2,607,360)`, pct: (ffs / 2607360) * 100, col: 'var(--chart-2)' },
+      { label: `DSP48E2 (${dsps} / 9,024 · exact ${chs}×8)`, pct: (dsps / 9024) * 100, col: 'var(--success)' },
+      { label: `RAMB36E2 (${brams} / 2,016 · exact ${chs}×2 act_mem)`, pct: (brams / 2016) * 100, col: 'var(--chart-4)' }
+    ].map(b => `<div class="text-xs"><div class="flex justify-between mono"><span>${b.label}</span><span>${b.pct.toFixed(1)}%</span></div><div class="w-full h-2.5 rounded bg-[var(--background)] border border-[var(--border)] mt-1 overflow-hidden"><div class="h-full" style="width:${Math.max(1.5, Math.min(100, b.pct))}%; background:${b.col}"></div></div></div>`).join('');
+  }
+
+  const BENCH_DATA = [
+    { shape: '256 × 4,096',     mb: '0.54 MB',   f2Hw: 42.10, f2Wall: 30.83, u50Wall: 6.77,  f2Ms: '0.018 ms', u50Ms: '0.080 ms' },
+    { shape: '4,096 × 4,096',   mb: '8.65 MB',   f2Hw: 54.81, f2Wall: 53.16, u50Wall: 40.08, f2Ms: '0.163 ms', u50Ms: '0.216 ms' },
+    { shape: '8,192 × 4,096',   mb: '17.30 MB',  f2Hw: 55.37, f2Wall: 54.53, u50Wall: 41.95, f2Ms: '0.317 ms', u50Ms: '0.412 ms' },
+    { shape: '4,096 × 8,192',   mb: '17.30 MB',  f2Hw: 55.04, f2Wall: 54.21, u50Wall: 43.14, f2Ms: '0.319 ms', u50Ms: '0.401 ms' },
+    { shape: '16,384 × 8,192',  mb: '69.21 MB',  f2Hw: 55.75, f2Wall: 55.54, u50Wall: 46.25, f2Ms: '1.246 ms', u50Ms: '1.496 ms' },
+    { shape: '32,768 × 8,192',  mb: '138.41 MB', f2Hw: 55.87, f2Wall: 55.77, u50Wall: 47.80, f2Ms: '2.482 ms', u50Ms: '2.895 ms' },
+    { shape: '65,536 × 8,192',  mb: '276.82 MB', f2Hw: 55.94, f2Wall: 55.89, u50Wall: 50.40, f2Ms: '4.953 ms', u50Ms: '5.492 ms' },
+    { shape: '131,072 × 8,192', mb: '553.65 MB', f2Hw: 55.97, f2Wall: 55.94, u50Wall: 51.73, f2Ms: '9.897 ms', u50Ms: '10.702 ms' },
+    { shape: '229,376 × 8,192', mb: '968.88 MB', f2Hw: 55.99, f2Wall: 55.97, u50Wall: 52.16, f2Ms: '17.31 ms', u50Ms: '18.57 ms' },
+    { shape: '458,752 × 8,192', mb: '1,937.8 MB',f2Hw: 56.00, f2Wall: 55.99, u50Wall: null,  f2Ms: '34.61 ms', u50Ms: '>256 MiB/PC' }
+  ];
+
+  function renderSiliconTab() {
+    const peak = 57.6;
+    document.getElementById('siliconChart').innerHTML = BENCH_DATA.map(d => `
+      <div class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="mono font-semibold">${d.shape} <span class="text-[var(--muted-foreground)] font-normal">(${d.mb})</span></div>
+          <div class="mono text-[var(--muted-foreground)]">
+            F2: <strong class="text-[var(--foreground)]">${d.f2Hw.toFixed(2)}</strong> / ${d.f2Wall.toFixed(2)} GB/s (${d.f2Ms}) ·
+            U50: ${d.u50Wall !== null ? `<strong class="text-[var(--foreground)]">${d.u50Wall.toFixed(2)} GB/s</strong> (${d.u50Ms})` : d.u50Ms}
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="w-full h-2.5 rounded bg-[var(--card)] overflow-hidden"><div class="h-full rounded" style="width:${(d.f2Hw / peak) * 100}%; background:var(--chart-1)"></div></div>
+          <div class="w-full h-2.5 rounded bg-[var(--card)] overflow-hidden"><div class="h-full rounded" style="width:${(d.f2Wall / peak) * 100}%; background:var(--chart-2)"></div></div>
+          ${d.u50Wall !== null ? `<div class="w-full h-2.5 rounded bg-[var(--card)] overflow-hidden"><div class="h-full rounded" style="width:${(d.u50Wall / peak) * 100}%; background:var(--chart-3)"></div></div>` : ''}
+        </div>
+      </div>`).join('');
+  }
+
+  function setPlaying(val) {
+    playing = val;
+    document.getElementById('btnPlay').textContent = playing ? '⏸ Pause' : '▶ Play';
+    if (timerId) { clearInterval(timerId); timerId = null; }
+    if (playing) {
+      timerId = setInterval(() => {
+        if (sim.state === 'S_DONE') { setPlaying(false); return; }
+        stepCycle(true);
+        render();
+      }, Math.max(16, Math.round(1000 / speedCps)));
+    }
+  }
+
+  function primeToBeatZero() {
+    let guard = 0;
+    // Fast-forward through S_LOAD_ACT + initial HBM latency so Beat 0 (Scale Beat) is active right away
+    while (sim.state !== 'S_DONE' && !sim.channels[selectedBank].scaleLoadedThisCycle && guard < 2000) {
+      stepCycle(true);
+      guard++;
+    }
+  }
+
+  function resetSim(toZero = false) {
+    setPlaying(false);
+    snapshots = [];
+    manualExpandSlot = null;
+    sim = createSim(PRESETS[presetKey]);
+    if (!toZero) primeToBeatZero();
+    render();
+  }
+
+  function setBankViewMode(mode) {
+    bankViewMode = mode;
+    document.getElementById('viewSvgWrap').classList.toggle('hidden', mode !== 'svg');
+    document.getElementById('viewMatrixWrap').classList.toggle('hidden', mode !== 'matrix');
+    document.getElementById('btnModeSvg').className = mode === 'svg'
+      ? 'px-2 py-0.5 font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]'
+      : 'px-2 py-0.5 text-[var(--muted-foreground)]';
+    document.getElementById('btnModeMatrix').className = mode === 'matrix'
+      ? 'px-2 py-0.5 font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]'
+      : 'px-2 py-0.5 text-[var(--muted-foreground)]';
+    renderBankTop();
+  }
+
+  // Theme toggle
+  document.getElementById('btnTheme').addEventListener('click', () => {
+    const root = document.documentElement;
+    const isDark = root.getAttribute('data-theme') === 'dark' ||
+      (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  });
+
+  document.getElementById('btnModeSvg').addEventListener('click', () => setBankViewMode('svg'));
+  document.getElementById('btnModeMatrix').addEventListener('click', () => setBankViewMode('matrix'));
+  document.getElementById('btnAutoGrp').addEventListener('click', () => { manualExpandSlot = null; renderBankTop(); });
+
+  document.getElementById('btnPlay').addEventListener('click', () => { if (sim.state === 'S_DONE') resetSim(); setPlaying(!playing); });
+  document.getElementById('btnBack1').addEventListener('click', () => { setPlaying(false); stepBack(1); render(); });
+  document.getElementById('btnBack10').addEventListener('click', () => { setPlaying(false); stepBack(10); render(); });
+  document.getElementById('btnStep1').addEventListener('click', () => { setPlaying(false); stepCycle(true); render(); });
+  document.getElementById('btnStep10').addEventListener('click', () => { setPlaying(false); for (let i = 0; i < 10 && sim.state !== 'S_DONE'; i++) stepCycle(true); render(); });
+  document.getElementById('btnStep100').addEventListener('click', () => { setPlaying(false); for (let i = 0; i < 100 && sim.state !== 'S_DONE'; i++) stepCycle(i >= 80); render(); });
+  document.getElementById('btnStep1k').addEventListener('click', () => { setPlaying(false); for (let i = 0; i < 1000 && sim.state !== 'S_DONE'; i++) stepCycle(i >= 980); render(); });
+  document.getElementById('btnJumpRun').addEventListener('click', () => {
+    setPlaying(false);
+    let guard = 0;
+    while (sim.state !== 'S_DONE' && !sim.channels[selectedBank].m.valid && guard < 2000) { stepCycle(true); guard++; }
+    render();
+  });
+  document.getElementById('btnReset').addEventListener('click', () => resetSim(false));
+  document.getElementById('btnResetZero').addEventListener('click', () => resetSim(true));
+  document.getElementById('btnBannerSkip').addEventListener('click', () => {
+    setPlaying(false);
+    primeToBeatZero();
+    render();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.code === 'ArrowRight') { e.preventDefault(); setPlaying(false); stepCycle(true); render(); }
+    else if (e.code === 'ArrowLeft') { e.preventDefault(); setPlaying(false); stepBack(1); render(); }
+    else if (e.code === 'Space') { e.preventDefault(); if (sim.state === 'S_DONE') resetSim(); setPlaying(!playing); }
+  });
+
+  document.getElementById('speedSlider').addEventListener('input', (e) => {
+    speedCps = Number(e.target.value);
+    document.getElementById('speedReadout').textContent = `${speedCps} c/s`;
+    if (playing) setPlaying(true);
+  });
+  document.getElementById('latSlider').addEventListener('input', (e) => {
+    hbmLatency = Number(e.target.value);
+    document.getElementById('latReadout').textContent = `${hbmLatency}c`;
+  });
+  document.getElementById('chkRefresh').addEventListener('change', (e) => { refreshEnabled = e.target.checked; });
+  document.getElementById('presetSelect').addEventListener('change', (e) => { presetKey = e.target.value; resetSim(); });
+  document.getElementById('targetSelect').addEventListener('change', (e) => { targetKey = e.target.value; render(); });
+
+  document.querySelectorAll('.bank-pill').forEach(btn => {
+    btn.addEventListener('click', () => { selectedBank = Number(btn.dataset.selbank); render(); });
+  });
+
+  document.getElementById('btnViewProd').addEventListener('click', () => {
+    macViewMode = 'prod';
+    document.getElementById('btnViewProd').className = 'px-2 py-0.5 rounded border mono text-xs border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold';
+    document.getElementById('btnViewW').className = 'px-2 py-0.5 rounded border mono text-xs border-[var(--border)] bg-[var(--card)]';
+    renderBankTop();
+  });
+  document.getElementById('btnViewW').addEventListener('click', () => {
+    macViewMode = 'w';
+    document.getElementById('btnViewW').className = 'px-2 py-0.5 rounded border mono text-xs border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold';
+    document.getElementById('btnViewProd').className = 'px-2 py-0.5 rounded border mono text-xs border-[var(--border)] bg-[var(--card)]';
+    renderBankTop();
+  });
+
+  document.querySelectorAll('.stall-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.stall;
+      stalls[k] = !stalls[k];
+      btn.className = 'stall-btn px-1.5 py-0.5 rounded border mono text-xs ' + (stalls[k] ? 'chip-stall font-semibold' : 'border-[var(--border)] bg-[var(--background)]');
+      render();
+    });
+  });
+
+  document.getElementById('btnTightFifo').addEventListener('click', (e) => {
+    yFifoDepth = (yFifoDepth === 64) ? 2 : 64;
+    e.target.textContent = `Y-FIFO:${yFifoDepth}`;
+    e.target.className = 'px-1.5 py-0.5 rounded border mono text-xs ' + (yFifoDepth === 2 ? 'chip-scale font-semibold' : 'border-[var(--border)] bg-[var(--background)]');
+    render();
+  });
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const tab = btn.dataset.tab;
+      ['sim', 'packing', 'silicon'].forEach(t => document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab));
+    });
+  });
+
+  document.querySelectorAll('.pk-g-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      pkState.G = Number(btn.dataset.g);
+      document.querySelectorAll('.pk-g-btn').forEach(b => {
+        const active = Number(b.dataset.g) === pkState.G;
+        b.className = 'pk-g-btn px-2 py-1 rounded border mono ' + (active ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'border-[var(--border)] bg-[var(--background)]');
+      });
+      renderPackingTab();
+    });
+  });
+  document.querySelectorAll('.pk-c-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      pkState.C = Number(btn.dataset.c);
+      document.querySelectorAll('.pk-c-btn').forEach(b => {
+        const active = Number(b.dataset.c) === pkState.C;
+        b.className = 'pk-c-btn px-2 py-1 rounded border mono ' + (active ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'border-[var(--border)] bg-[var(--background)]');
+      });
+      renderPackingTab();
+    });
+  });
+  document.getElementById('pkNSlider').addEventListener('input', (e) => { pkState.N = Number(e.target.value); renderPackingTab(); });
+  document.getElementById('pkKSlider').addEventListener('input', (e) => { pkState.K = Number(e.target.value); renderPackingTab(); });
+
+  sim = createSim(PRESETS[presetKey]);
+  primeToBeatZero();
+  render();
+  renderPackingTab();
+  renderSiliconTab();
+})();
+</script>
+</body>
+</html>
