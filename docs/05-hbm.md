@@ -209,6 +209,38 @@ weights into HBM once, then launches the accelerator over AXI4-Lite:
          Accelerator ◄══(AXI4 bursts, 100s GB/s)══► HBM PC0..PC31
 ```
 
+### Vitis bank mapping on Alveo U50: `HBM[i]` and `PLRAM[i]`
+
+On Alveo U50 (`8 GiB` HBM2 across `32` PCs = **`256 MiB` / PC**, `14.4 GB/s` each), Vitis names the
+32 pseudo-channels **`HBM[0]`–`HBM[31]`** and also exposes **PLRAM** (*Programmable Logic RAM*,
+on-chip BRAM banks wired into the dynamic region — `4 × 128 KiB` on
+`xilinx_u50_gen3x16_xdma_5_202210_1`, named **`PLRAM[0]`–`PLRAM[3]`**).
+
+At link time (`v++ -l --config`), `[connectivity]` `sp=` directives bind each kernel AXI master
+port to a specific memory bank (see [Lab 9's `u50_hbm.cfg`](../labs/lab9_hbm_gemv/u50/u50_hbm.cfg)):
+
+```ini
+[connectivity]
+nk=gemv_hbm_kernel:1
+sp=gemv_hbm_kernel_1.m_axi_w0:HBM[0]   # read-only weight shard -> PC0 (256 MiB)
+sp=gemv_hbm_kernel_1.m_axi_w1:HBM[1]   # read-only weight shard -> PC1 (256 MiB)
+sp=gemv_hbm_kernel_1.m_axi_io:HBM[4]   # host act/output staging -> PC4 (or PLRAM[0] if <= 128 KiB)
+```
+
+On the host, **XRT** (*Xilinx Runtime*) allocates each **BO** (*Buffer Object*) in the exact bank
+wired to that kernel argument via `krnl.group_id(arg_idx)`
+(`pyxrt.bo(dev, nbytes, pyxrt.bo.normal, krnl.group_id(i))`), then transfers host buffers over PCIe
+DMA with `bo.sync(...)`.
+
+- **`PLRAM[i]` vs. `HBM[i]` vs. kernel-internal URAM:** `PLRAM` provides low-latency, off-HBM host
+  staging for small buffers (`≤ 128 KiB` per bank; enlarging PLRAM via pre-link Tcl is tightly
+  bounded by the shell's fixed address apertures). For larger activations or outputs, stage host
+  transfers through a separate HBM PC (`HBM[4]`, `256 MiB`) and keep active compute scratchpads
+  inside the kernel's own **BRAM/URAM** (`640 × 36 KiB` = `22.5 MiB` raw URAM on U50, with no shell
+  aperture limits).
+
+### Course map
+
 How this architecture maps onto the labs and deployment targets in this repository:
 
 | Location | HBM role | What it demonstrates |
@@ -216,6 +248,7 @@ How this architecture maps onto the labs and deployment targets in this reposito
 | [Lab 7](../labs/lab7_axi_kernel/README.md) (`gemv_w4a8_kernel`, HLS & RTL) | Single 128-bit `m_axi` port (`gmem0`) | 16–64-beat `INCR` bursts, outstanding reads, FIFOs hiding DRAM latency |
 | [Lab 7 `u50/`](../labs/lab7_axi_kernel/u50/README.md) | Real Alveo U50 HBM2 (1 PC via Vitis) | `v++ -l` auto-wires SmartConnect + width conv + CDC + XRT (`1.689 ms/tok`) |
 | [Lab 8](../labs/lab8_aws_f2/README.md) (`cl_llm_hbm`) | Real AWS F2 16 GiB HBM2 + XDMA | Explicit 128→512b full-width bridge into `cl_axi_sc_2x2` SmartConnect (`2.156 ms/tok`) |
+| [Lab 9](../labs/lab9_hbm_gemv/README.md) (`gemv_hbm_kernel`) | 4-PC 512-bit dense W4A8 (`HBM[0..4]` / `PC11..15`) | 1-to-1 PC sharding hitting `52.16 GB/s` (U50 @ 225 MHz) and `56.00 GB/s` (F2 @ 250 MHz) |
 | **Full-chip scaling target** ([03-llm-on-fpga-math.md](03-llm-on-fpga-math.md)) | All 32 PCs, 512-bit AXI4 masters | 32× parallel GEMV engines saturating U55C (~460 GB/s) or V80 (~820 GB/s) |
 
 Next: [99-next-steps.md](99-next-steps.md).

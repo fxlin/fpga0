@@ -63,6 +63,7 @@ labs/lab8_aws_f2/run_sim.sh           # 128->512b bridge + Lab 7 1x kernel (KERN
 labs/lab8_aws_f2/run_sim_4x.sh        # bridgeless 512b F2 wrapper + Lab 7 4x RTL kernel (603 calls)
 labs/lab9_hbm_gemv/run_sim.sh         # 4-PC 512b dense-packed HBM GEMV (LARGE=1 adds 4096x4096 Llama proj)
 labs/lab10_systolic_gemm/run_sim.sh   # NxN weight-stationary systolic GEMM (GENERICS="N=8")
+labs/lab10_systolic_gemm/run_kernel_sim.sh # W4A8 HBM+SRAM systolic kernel (N=4|8|16|32|64, USE_DSP=0|1)
 extras/f2_axil_bram/run_sim.sh        # archived BAR0-only BRAM prototype (N_RUN default 27)
 pytest                                # optional cocotb tests (test_*_runner in labs/)
 ```
@@ -136,6 +137,17 @@ in Lab 9's AXI-Lite replay, and in Lab 8's g++ csim (463,372 beats).
     `Vccint` `8–10 W`): `4096×4096` in `158 µs` HW / `163 µs` wall (**54.81 / 53.16 GB/s**),
     `229376×8192` in `17.305 ms` (**55.99 GB/s**), `458752×8192` (3.76B weights, 1,937.8 MB) in
     `34.603 ms` HW / `34.609 ms` wall (**56.00 / 55.99 GB/s** = **97.2%** of 4-PC 57.6 GB/s peak).
+  - **Real Alveo U50 (`akita-fpga-va`, Vitis 2022.1, 225–322 MHz, 2026-12-29) — `labs/lab10_systolic_gemm/u50/`:**
+    build-time-parameterized `N=32, SRAM_DEPTH=4096` W4A8 systolic GEMM kernel (`HBM[0]` weights +
+    `HBM[1]` staging into `26` `URAM288`s, `0` BRAM; full report in
+    `docs/FINDINGS-2026-12-29-u50-systolic-gemm.md`), verified **0 mismatches** across
+    `16×8192×8192`, `32×4096×4096`, `64×2048×2048`, `128×1024×1024` in both `0x7` and pure-SRAM
+    `0x1→0x2→0x4` modes:
+    - `USE_DSP=1` @ **322 MHz** (pipelined `OREG`+`S3`+`sys_w_in_q`, `SLR0`, `61m12s`): **`5,380` LUT** /
+      `14,255` FF / `84` CARRY8 / `26` URAM / **`1,060` DSP48E2**, `17.04 W` board (`5.94 W` `Vccint`);
+      `32×4096×4096` in `7.14 ms` (`150.3 GOPS`), `128×1024×1024` in `0.837 ms` (**`320.6 GOPS`**).
+    - `USE_DSP=1` @ 225 MHz (`SLR0`, `52m49s`): `WNS +0.071 ns` kernel, `5,413` LUT / `1,060` DSP48E2, `236.8 GOPS` @ `T=128`.
+    - `USE_DSP=0` @ 225 MHz (`SLR1`, `49m11s`): `WNS +0.252 ns` kernel, `56,004` LUT / `7,068` CARRY8 / `36` DSP48E2, `236.2 GOPS` @ `T=128`.
   - **`akita-fpga-va` AWS HDK `xsim` offload:** all 4 Shell-BFM tests PASSED (`cl_llm` cold 81 s,
     `cl_labs_0_4` warm 20 s, `cl_llm` warm 20 s, `cl_llm_hbm` 2-stack HBM2+XDMA 16m04s vs 14m00s AWS).
 - **Never run:** Lab 7 cosim/package, Lab 8 Vitis csim/cosim/package, and `extras/u50_bitstream`

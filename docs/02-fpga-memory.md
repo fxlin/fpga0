@@ -147,4 +147,28 @@ parallel every cycle with no shared bus:
 - Lab 9's weight buffer (`8,192 beats × 80 bits = 640 Kb`) spans 18 of 19 `RAMB36E2`s, delivering
   one full 80-bit beat every clock cycle.
 
+## 6. Kernel-internal SRAM vs. platform memory banks (Vitis / XRT)
+
+When deploying on a Vitis-managed card (such as Alveo U50 or U55C), an AMD-provided **platform
+(shell)** wraps PCIe, **DMA** (*Direct Memory Access*), and the off-chip memory controllers. The
+host runtime (**XRT**, *Xilinx Runtime*) cannot directly address BRAM or URAM arrays instantiated
+privately inside your kernel RTL — it can only allocate buffers (`pyxrt.bo`) and run PCIe DMA
+(`bo.sync()`) against **platform memory banks**, which are fixed, named memory endpoints wired by
+the platform's **AXI** interconnect to both PCIe DMA and your kernel's `m_axi_*` ports at link
+time (`v++ -l --config`, e.g., [u50_hbm.cfg](../labs/lab9_hbm_gemv/u50/u50_hbm.cfg)).
+
+| Memory | Exposed to XRT host DMA? | Physical backing | Typical size (Alveo U50 / U55C) | Primary use |
+|---|---|---|---|---|
+| **Kernel-internal BRAM / URAM** | **No** (private to kernel RTL) | On-chip `RAMB36E2` / `URAM288` | Budgeted per kernel (tens of KiB – tens of MiB) | High-bandwidth activation/output scratchpads, FIFOs, accumulators |
+| **`HBM[0..31]`** *(platform bank)* | **Yes** (`bo.sync()`) | Off-chip **HBM2** pseudo-channels | 256 MiB/bank (8 GiB U50); 512 MiB/bank (16 GiB U55C) | Bulk weights and large I/O staging buffers ([05-hbm.md](05-hbm.md)) |
+| **`PLRAM[0..3]`** *(platform bank)* | **Yes** (`bo.sync()`) | On-chip BRAM/URAM owned by the shell (*Programmable Logic RAM*) | 128 KiB/bank (U50) | Low-latency small host↔kernel staging buffers without hitting HBM |
+| **`DDR[0..3]`** *(platform bank, DDR cards)* | **Yes** (`bo.sync()`) | Off-chip DDR4 DIMMs (e.g., Alveo U250/U280) | 16 GiB/bank | Large off-chip datasets |
+
+**Practical consequence for accelerator design:** if a kernel keeps activations or partial sums in
+internal BRAM/URAM scratchpads for maximum compute bandwidth, the host moves data in two hops —
+PCIe DMA into a platform memory bank (`HBM[k]` or `PLRAM[k]`), followed by a kernel `m_axi` burst
+copy into internal SRAM (and the reverse to read results back). Switching a kernel port between
+`HBM` and `PLRAM` requires zero RTL changes — only changing the `sp=<kernel>.<port>:<bank>` line
+in the Vitis connectivity `.cfg`.
+
 Next: [03-llm-on-fpga-math.md](03-llm-on-fpga-math.md).

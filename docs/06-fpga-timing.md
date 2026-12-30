@@ -170,3 +170,41 @@ Common failure signatures in `critical_paths.rpt` and their fixes:
 | Route delay `> 50–60%`, moderate logic levels | High fan-out control net or wide fan-in across many CLBs | Pipeline/replicate high-fan-out control nets; scale out with multiple smaller engines instead of widening one tree |
 | Single net adding `0.5–1.0 ns` across die boundary | Unregistered **SLR** crossing | Insert register slice(s) at the SLR boundary or constrain placement with `pblocks` |
 | Negative `WHS` | Clock skew, bad generated clock, or unconstrained CDC | Fix clock constraints (`create_clock`, `set_clock_groups`) and CDC synchronizers; do not just slow the clock |
+
+## 7. When real silicon fails below STA Fmax
+
+Post-route STA models worst-case PVT corners with on-chip variation and aging guardbands, so
+compliant silicon normally runs *faster* than STA `Fmax`. When physical hardware fails below a
+passing (`WNS ≥ 0`, `WHS ≥ 0`) post-route report, reality violated an assumption STA relied on:
+
+| Cause | Why STA misses it |
+|---|---|
+| **Constraint bugs** | Misapplied `set_false_path` / `set_multicycle_path`, `set_clock_groups -asynchronous` masking broken multi-bit CDCs, or inaccurate `set_input_delay` / `set_output_delay`. |
+| **Dynamic rail droop** | STA assumes core supply voltage (`VCCINT`) stays within spec (typically `±3%`). High-toggle bursts (e.g., wide MAC arrays waking from idle) cause resistive IR drop and inductive `L · di/dt` droop; lower voltage adds ~1–2% path delay per 10 mV at sub-1 V nodes. |
+| **Clock jitter** | Noisy board oscillators or power-rail noise on `MMCM` / `PLL` supplies exceeding the configured `set_input_jitter` / `set_system_jitter`. |
+| **Thermal exceedance** | Weak cooling or dense DSP/LUT hot spots push junction temperature (`T_J`) above the sign-off corner (typically 85 °C commercial / 100 °C extended), raising interconnect resistance and delay. |
+| **Pre-route estimate used as sign-off** | **HLS** (*High-Level Synthesis*) and post-synthesis timing estimates guess wire delays and ignore routing congestion and SLR crossings; only **post-route** STA models the bitstream. |
+
+### Symptoms and isolation on hardware
+
+An internal setup violation raises no hardware exception or interrupt. A capture FF latches either
+the previous cycle's stale bit or a metastable value resolving randomly to `0` or `1`, and the
+circuit keeps clocking:
+
+- **Datapath critical paths** (carry chains, DSP cascades, accumulators): **MSB** (*Most
+  Significant Bit*) or sign-bit flips while lower bits remain exact, because carry chains ripple
+  from **LSB** (*Least Significant Bit*) to MSB. Failures are data-dependent (sparse vectors pass;
+  worst-case carry inputs fail) and often vary run-to-run near the `Fmax` knee.
+- **Control / AXI critical paths** (state machines, burst counters, address generators): kernel
+  hangs from illegal **FSM** (*Finite State Machine*) states or dropped AXI `valid`/`ready`/`last`
+  handshakes, wedged **DMA** (*Direct Memory Access*) bursts requiring a card reset, or silent
+  out-of-bounds writes when upper address bits corrupt.
+
+Quick isolation checks against ordinary RTL bugs:
+- **Disappears after a 10–20% clock reduction:** setup timing, jitter, thermal, or rail-droop
+  failure.
+- **Passes cold, fails after heating under load:** thermal exceedance (check `T_J` via on-die
+  **SYSMON**, AMD's *System Monitor* voltage/temperature telemetry).
+- **Passes light load, fails on simultaneous bursts:** `VCCINT` droop (check SYSMON rail readings
+  or ramp workload activity).
+- **Fails identically at every clock rate:** logic bug, broken CDC, or hold violation (`WHS < 0`).

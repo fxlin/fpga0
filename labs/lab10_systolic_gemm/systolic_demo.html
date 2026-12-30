@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 10 · 2D Weight-Stationary Systolic Array Simulator</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --surface: #f1f5f9;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --fg: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --secondary: #e2e8f0;
+      --secondary-fg: #0f172a;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --amber-bd: rgba(217, 119, 6, 0.55);
+      --amber-fg: #92400e;
+      --blue-bg: rgba(37, 99, 235, 0.12);
+      --blue-bd: rgba(37, 99, 235, 0.5);
+      --blue-fg: #1d4ed8;
+      --teal-bg: rgba(13, 148, 136, 0.13);
+      --teal-bd: rgba(13, 148, 136, 0.55);
+      --teal-fg: #0f766e;
+      --emerald-bg: rgba(16, 185, 129, 0.14);
+      --emerald-bd: rgba(16, 185, 129, 0.5);
+      --emerald-fg: #047857;
+      --rose-bg: rgba(225, 29, 72, 0.14);
+      --rose-bd: rgba(225, 29, 72, 0.55);
+      --rose-fg: #be123c;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0b1120;
+        --card: #111827;
+        --surface: #0f172a;
+        --border: #334155;
+        --border-soft: #1e293b;
+        --fg: #f1f5f9;
+        --muted: #94a3b8;
+        --primary: #3b82f6;
+        --primary-fg: #ffffff;
+        --secondary: #1e293b;
+        --secondary-fg: #e2e8f0;
+        --amber-bg: rgba(245, 158, 11, 0.18);
+        --amber-bd: rgba(245, 158, 11, 0.55);
+        --amber-fg: #fcd34d;
+        --blue-bg: rgba(59, 130, 246, 0.18);
+        --blue-bd: rgba(59, 130, 246, 0.55);
+        --blue-fg: #93c5fd;
+        --teal-bg: rgba(20, 184, 166, 0.18);
+        --teal-bd: rgba(20, 184, 166, 0.55);
+        --teal-fg: #5eead4;
+        --emerald-bg: rgba(16, 185, 129, 0.18);
+        --emerald-bd: rgba(16, 185, 129, 0.55);
+        --emerald-fg: #6ee7b7;
+        --rose-bg: rgba(244, 63, 94, 0.18);
+        --rose-bd: rgba(244, 63, 94, 0.55);
+        --rose-fg: #fda4af;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #0b1120;
+      --card: #111827;
+      --surface: #0f172a;
+      --border: #334155;
+      --border-soft: #1e293b;
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-fg: #ffffff;
+      --secondary: #1e293b;
+      --secondary-fg: #e2e8f0;
+      --amber-bg: rgba(245, 158, 11, 0.18);
+      --amber-bd: rgba(245, 158, 11, 0.55);
+      --amber-fg: #fcd34d;
+      --blue-bg: rgba(59, 130, 246, 0.18);
+      --blue-bd: rgba(59, 130, 246, 0.55);
+      --blue-fg: #93c5fd;
+      --teal-bg: rgba(20, 184, 166, 0.18);
+      --teal-bd: rgba(20, 184, 166, 0.55);
+      --teal-fg: #5eead4;
+      --emerald-bg: rgba(16, 185, 129, 0.18);
+      --emerald-bd: rgba(16, 185, 129, 0.55);
+      --emerald-fg: #6ee7b7;
+      --rose-bg: rgba(244, 63, 94, 0.18);
+      --rose-bd: rgba(244, 63, 94, 0.55);
+      --rose-fg: #fda4af;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+    code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+    .container {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 16px 20px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .row-between {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .row-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2 { margin: 0; font-size: 14px; font-weight: 700; }
+    h3 { margin: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .subtitle { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    button, select {
+      font: inherit;
+      font-size: 12px;
+      color: var(--fg);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.9; }
+    .btn-sec { background: var(--secondary); color: var(--secondary-fg); font-weight: 500; }
+    .btn-pri { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 600; min-width: 78px; }
+    .seg-group {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .seg-group button {
+      border: 0;
+      border-radius: 0;
+      font-weight: 600;
+      padding: 5px 10px;
+    }
+    .seg-group button + button { border-left: 1px solid var(--border); }
+    .seg-group button.active { background: var(--primary); color: var(--primary-fg); }
+
+    .chk-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--card);
+      font-size: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .chk-pill input { accent-color: var(--primary); margin: 0; }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .slider-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+    .cycle-readout {
+      min-width: 96px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+    }
+    .phase-markers {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-soft);
+      font-size: 12px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      border: 1px solid var(--border-soft);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .badge-amber { background: var(--amber-bg); border-color: var(--amber-bd); color: var(--amber-fg); font-weight: 600; }
+    .badge-blue { background: var(--blue-bg); border-color: var(--blue-bd); color: var(--blue-fg); font-weight: 600; }
+    .badge-teal { background: var(--teal-bg); border-color: var(--teal-bd); color: var(--teal-fg); font-weight: 600; }
+    .badge-emerald { background: var(--emerald-bg); border-color: var(--emerald-bd); color: var(--emerald-fg); font-weight: 600; }
+    .badge-rose { background: var(--rose-bg); border-color: var(--rose-bd); color: var(--rose-fg); font-weight: 600; }
+
+    /* Main 2-column workspace */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 8fr) minmax(300px, 4fr);
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+    .array-scroll { overflow-x: auto; }
+    .array-canvas { min-width: 650px; display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+
+    /* Token accent colors */
+    .tok-0 { --tok-bg: rgba(37, 99, 235, 0.16); --tok-bd: rgba(59, 130, 246, 0.78); --tok-fg: #3b82f6; }
+    .tok-1 { --tok-bg: rgba(147, 51, 234, 0.16); --tok-bd: rgba(168, 85, 247, 0.78); --tok-fg: #a855f7; }
+    .tok-2 { --tok-bg: rgba(13, 148, 136, 0.16); --tok-bd: rgba(20, 184, 166, 0.78); --tok-fg: #14b8a6; }
+    .tok-3 { --tok-bg: rgba(225, 29, 72, 0.16); --tok-bd: rgba(244, 63, 94, 0.78); --tok-fg: #f43f5e; }
+    .tok-4 { --tok-bg: rgba(217, 119, 6, 0.18); --tok-bd: rgba(245, 158, 11, 0.82); --tok-fg: #f59e0b; }
+    .tok-chip { background: var(--tok-bg) !important; border-color: var(--tok-bd) !important; }
+    .tok-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--tok-fg);
+      flex-shrink: 0;
+    }
+
+    .grid-row {
+      display: grid;
+      gap: 8px;
+      align-items: center;
+      border-radius: 7px;
+      padding: 3px;
+    }
+    .row-hi { background: var(--amber-bg); }
+    .col-hi { outline: 1.5px dashed var(--teal-bd); outline-offset: 2px; }
+
+    .skew-lane {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      padding-right: 4px;
+      font-size: 11.5px;
+    }
+    .in-pill {
+      min-width: 54px;
+      padding: 4px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border-soft);
+      text-align: center;
+      color: var(--muted);
+    }
+    .in-pill.active { color: var(--fg); font-weight: 700; }
+    .ff-box {
+      width: 38px;
+      padding: 3px 2px;
+      border-radius: 4px;
+      border: 1px solid var(--border-soft);
+      background: var(--surface);
+      text-align: center;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .ff-box.active { color: var(--fg); font-weight: 700; }
+    .zero-ff {
+      padding: 2px 7px;
+      border-radius: 99px;
+      border: 1px solid var(--border-soft);
+      color: var(--muted);
+      font-size: 10.5px;
+    }
+    .sub-tiny { font-size: 10px; opacity: 0.8; line-height: 1.15; }
+
+    .pe-card {
+      text-align: left;
+      width: 100%;
+      padding: 7px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border-soft);
+      background: var(--surface);
+      font-size: 11.5px;
+      transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+    }
+    .pe-selected { box-shadow: 0 0 0 2px var(--primary); }
+    .pe-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .pe-mid {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 5px;
+    }
+    .w-pill {
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-bd);
+      color: var(--amber-fg);
+      font-weight: 700;
+    }
+    .pe-bot {
+      margin-top: 5px;
+      padding-top: 4px;
+      border-top: 1px solid var(--border-soft);
+      font-size: 11px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .top-cell {
+      padding: 5px 6px;
+      border-radius: 6px;
+      text-align: center;
+      font-size: 11.5px;
+      border: 1px dashed var(--border-soft);
+      color: var(--muted);
+    }
+    .top-cell.loading {
+      border-style: solid;
+      background: var(--amber-bg);
+      border-color: var(--amber-bd);
+      color: var(--amber-fg);
+    }
+
+    .deskew-wrap {
+      border-top: 1px dashed var(--border-soft);
+      padding-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .deskew-ff {
+      max-width: 100px;
+      margin: 0 auto;
+      padding: 4px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border-soft);
+      background: var(--surface);
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .deskew-ff.active { color: var(--fg); font-weight: 700; }
+
+    .out-bar {
+      border: 1px solid var(--border-soft);
+      background: var(--surface);
+      border-radius: 7px;
+      padding: 6px 3px;
+    }
+    .out-bar.valid {
+      border-color: var(--teal-bd);
+      background: var(--teal-bg);
+    }
+    .out-cell {
+      padding: 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border-soft);
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .out-cell.valid { color: var(--fg); font-weight: 700; }
+
+    .inspector {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-soft);
+      background: var(--surface);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    /* Matrices panel */
+    .side-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    table.mat {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-top: 6px;
+    }
+    table.mat th {
+      padding: 4px;
+      color: var(--muted);
+      font-weight: 600;
+      text-align: center;
+    }
+    table.mat th:first-child { text-align: left; }
+    table.mat td {
+      padding: 3px 4px;
+      text-align: center;
+      border-top: 1px solid var(--border-soft);
+    }
+    table.mat td:first-child {
+      text-align: left;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    table.mat input[type="number"] {
+      width: 44px;
+      padding: 3px 2px;
+      text-align: center;
+      border: 1px solid var(--border-soft);
+      border-radius: 4px;
+      background: var(--surface);
+      color: var(--fg);
+      font: inherit;
+      -moz-appearance: textfield;
+    }
+    table.mat input[type="number"]::-webkit-inner-spin-button,
+    table.mat input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    table.mat input[type="number"]:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+    .cell-hi-blue { background: var(--blue-bg); }
+    .cell-hi-teal { background: var(--teal-bg); }
+    .row-hi-amber { background: var(--amber-bg); }
+    .row-hi-teal { background: var(--teal-bg); }
+    .muted { color: var(--muted); }
+    .faded { opacity: 0.42; }
+    .bold { font-weight: 700; }
+    .text-amber { color: var(--amber-fg); }
+    .text-teal { color: var(--teal-fg); }
+    .text-emerald { color: var(--emerald-fg); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="row-between">
+      <div>
+        <h1>Lab 10 · 2D Weight-Stationary Systolic Array Simulator</h1>
+        <p class="subtitle">
+          Cycle-accurate interactive model of <code>rtl/systolic_gemm.sv</code> &amp; <code>rtl/pe_ws.sv</code> — Phase 1 weight shift-load, Phase 2 wavefront compute, input skew, and output deskew.
+        </p>
+      </div>
+      <div class="row-wrap">
+        <div class="seg-group">
+          <button id="btn-n3" class="mono">N=3</button>
+          <button id="btn-n4" class="mono">N=4</button>
+        </div>
+        <select id="preset-select">
+          <option value="simple">Values: Simple (1..4)</option>
+          <option value="identity">Values: Identity W</option>
+          <option value="signed">Values: Signed int8</option>
+          <option value="random">Values: Random</option>
+        </select>
+        <label class="chk-pill">
+          <input id="chk-bubble" type="checkbox" />
+          <span>Bubble (<code>in_valid=0</code>)</span>
+        </label>
+        <label class="chk-pill">
+          <input id="chk-stall" type="checkbox" />
+          <span>Stall (<code>out_ready=0</code>)</span>
+        </label>
+        <button id="btn-theme" title="Toggle light/dark theme">Theme</button>
+      </div>
+    </div>
+
+    <!-- Playback & Scrubber Bar -->
+    <div class="card">
+      <div class="row-between">
+        <div class="row-wrap">
+          <button id="btn-reset" class="btn-sec">⏮ Reset</button>
+          <button id="btn-prev" class="btn-sec">◀ Prev</button>
+          <button id="btn-play" class="btn-pri">▶ Play</button>
+          <button id="btn-next" class="btn-sec">Next ▶</button>
+          <select id="speed-select" class="mono">
+            <option value="1300">0.75× slow</option>
+            <option value="850" selected>1× normal</option>
+            <option value="420">2× fast</option>
+          </select>
+        </div>
+        <div class="row-wrap">
+          <span class="muted">Jump:</span>
+          <button id="jmp-load">Phase 1 (Load W)</button>
+          <button id="jmp-compute">Phase 2 (Compute)</button>
+          <button id="jmp-wave">Full Wavefront</button>
+          <button id="jmp-firstout">1st Aligned Output</button>
+        </div>
+      </div>
+
+      <div class="slider-row">
+        <span id="cycle-readout" class="mono cycle-readout">Cycle 0 / 15</span>
+        <input id="cycle-slider" type="range" min="0" max="15" value="0" />
+      </div>
+      <div id="phase-markers" class="mono phase-markers"></div>
+
+      <div class="status-strip">
+        <div id="signal-badges" class="row-wrap mono"></div>
+        <div id="narration" class="bold"></div>
+      </div>
+    </div>
+
+    <!-- Workspace -->
+    <div class="workspace">
+      <!-- Hardware Datapath -->
+      <div class="card array-scroll">
+        <div class="row-between">
+          <div class="row-wrap">
+            <h2>Hardware Datapath View</h2>
+            <span class="muted">(click any PE to highlight its weight row &amp; output column)</span>
+          </div>
+          <div id="token-legend" class="row-wrap mono"></div>
+        </div>
+        <div id="array-canvas" class="array-canvas"></div>
+        <div id="pe-inspector" class="inspector"></div>
+      </div>
+
+      <!-- Synchronized Matrices X, W, Y -->
+      <div class="side-col">
+        <div class="card">
+          <div class="row-between">
+            <h3>Activation Matrix <span class="mono" style="text-transform:none; color:var(--fg);">X (T × N)</span></h3>
+            <span class="muted">1 row = 1 token</span>
+          </div>
+          <div id="mat-x"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h3>Weight Tile <span class="mono" style="text-transform:none; color:var(--fg);">W (N × N)</span></h3>
+            <span class="muted">loaded bottom row first</span>
+          </div>
+          <div id="mat-w"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h3>Output Matrix <span class="mono" style="text-transform:none; color:var(--fg);">Y = X · W (T × N)</span></h3>
+            <span id="verify-badge" class="mono muted">waiting…</span>
+          </div>
+          <div id="mat-y"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Cycle-accurate model of labs/lab10_systolic_gemm/rtl/systolic_gemm.sv + pe_ws.sv
+    const NUM_TOKENS = 5;
+    const TOK_CLASSES = ['tok-0', 'tok-1', 'tok-2', 'tok-3', 'tok-4'];
+
+    let state = {
+      N: 4,
+      T: NUM_TOKENS,
+      X: [],
+      W: [],
+      injectBubble: false,
+      injectStall: false,
+      preset: 'simple',
+      cycle: 0,
+      playing: false,
+      timer: null,
+      selectedPE: null,
+      trace: [],
+      milestones: {}
+    };
+
+    function makeMatrices(N, T, preset) {
+      const X = [], W = [];
+      if (preset === 'simple') {
+        for (let t = 0; t < T; t++) X.push(Array.from({ length: N }, (_, k) => ((t + k) % 4) + 1));
+        for (let r = 0; r < N; r++) W.push(Array.from({ length: N }, (_, c) => ((r * 2 + c) % 4) + 1));
+      } else if (preset === 'identity') {
+        for (let t = 0; t < T; t++) X.push(Array.from({ length: N }, (_, k) => (t + 1) * 10 + (k + 1)));
+        for (let r = 0; r < N; r++) W.push(Array.from({ length: N }, (_, c) => (r === c ? 1 : 0)));
+      } else if (preset === 'signed') {
+        const xp = [-3, -2, -1, 1, 2, 3, 4], wp = [-3, -1, 2, -2, 3, 1, -4];
+        for (let t = 0; t < T; t++) X.push(Array.from({ length: N }, (_, k) => xp[(t * 3 + k * 2) % xp.length]));
+        for (let r = 0; r < N; r++) W.push(Array.from({ length: N }, (_, c) => wp[(r * 3 + c * 2) % wp.length]));
+      } else {
+        for (let t = 0; t < T; t++) X.push(Array.from({ length: N }, () => Math.floor(Math.random() * 9) - 4));
+        for (let r = 0; r < N; r++) W.push(Array.from({ length: N }, () => Math.floor(Math.random() * 9) - 4));
+      }
+      return { X, W };
+    }
+
+    function computeGolden(X, W) {
+      const T = X.length, N = W.length;
+      return Array.from({ length: T }, (_, t) =>
+        Array.from({ length: N }, (_, c) => {
+          let acc = 0;
+          for (let r = 0; r < N; r++) acc += X[t][r] * W[r][c];
+          return acc;
+        })
+      );
+    }
+
+    const clone = (o) => JSON.parse(JSON.stringify(o));
+    const tokClass = (tok) => (tok === null || tok === undefined ? '' : TOK_CLASSES[tok % TOK_CLASSES.length]);
+
+    function buildTrace() {
+      const { N, T, X, W, injectBubble, injectStall } = state;
+      const LAT = 2 * N - 1;
+      const goldenY = computeGolden(X, W);
+
+      const beatStream = [];
+      for (let t = 0; t < T; t++) {
+        if (injectBubble && t === 2) beatStream.push(null);
+        beatStream.push(t);
+      }
+
+      let inSkew = Array.from({ length: N }, (_, r) => Array.from({ length: r }, () => ({ val: 0, tok: null })));
+      let peW = Array.from({ length: N }, () => Array.from({ length: N }, () => ({ val: 0, srcRow: null })));
+      let peA = Array.from({ length: N }, () => Array.from({ length: N }, () => ({ val: 0, tok: null })));
+      let peP = Array.from({ length: N }, () => Array.from({ length: N }, () => ({ val: 0, tok: null })));
+      let outDeskew = Array.from({ length: N }, (_, c) => Array.from({ length: N - 1 - c }, () => ({ val: 0, tok: null })));
+      let vPipe = Array(LAT).fill(null);
+      let collectedY = Array(T).fill(null);
+
+      let streamIdx = 0, stallRemaining = 0, stallTriggered = false;
+      const trace = [];
+      let cyc = 0, firstOutCycle = null;
+      const maxCycles = N + beatStream.length + LAT + 4;
+
+      while (cyc <= maxCycles) {
+        const loadW = cyc < N;
+        const loadRowIdx = loadW ? (N - 1 - cyc) : null;
+        const wIn = loadW ? W[loadRowIdx].map((val) => ({ val, srcRow: loadRowIdx })) : Array(N).fill(null);
+
+        const outValid = !loadW && vPipe[LAT - 1] !== null;
+        const outTok = outValid ? vPipe[LAT - 1] : null;
+
+        if (injectStall && !stallTriggered && outValid && outTok === 1) {
+          stallTriggered = true;
+          stallRemaining = 2;
+        }
+        const outReady = stallRemaining > 0 ? false : true;
+        const advance = !(outValid && !outReady);
+        const inReady = advance && !loadW;
+        if (outValid && firstOutCycle === null) firstOutCycle = cyc;
+
+        const presenting = (!loadW && streamIdx < beatStream.length) ? beatStream[streamIdx] : null;
+        const inValid = presenting !== null;
+        const inA = inValid
+          ? X[presenting].map((val) => ({ val, tok: presenting }))
+          : Array.from({ length: N }, () => ({ val: 0, tok: null }));
+
+        const aGridIn = Array.from({ length: N }, (_, r) =>
+          Array.from({ length: N }, (_, c) => (c === 0 ? (r === 0 ? inA[0] : inSkew[r][r - 1]) : peA[r][c - 1]))
+        );
+        const pGridIn = Array.from({ length: N }, (_, r) =>
+          Array.from({ length: N }, (_, c) => (r === 0 ? { val: 0, tok: null } : peP[r - 1][c]))
+        );
+
+        const peMac = Array.from({ length: N }, (_, r) =>
+          Array.from({ length: N }, (_, c) => {
+            const a = aGridIn[r][c], p = pGridIn[r][c], w = peW[r][c];
+            const active = !loadW && a.tok !== null;
+            return { active, aVal: a.val, aTok: a.tok, pVal: p.val, wVal: w.val, sum: p.val + a.val * w.val };
+          })
+        );
+
+        const outY = Array.from({ length: N }, (_, c) => {
+          const D = N - 1 - c;
+          return D === 0 ? peP[N - 1][c] : outDeskew[c][D - 1];
+        });
+
+        const nextCollectedY = clone(collectedY);
+        if (outValid && outReady && outTok !== null) nextCollectedY[outTok] = outY.map((e) => e.val);
+
+        let activeMacs = 0;
+        for (let r = 0; r < N; r++)
+          for (let c = 0; c < N; c++)
+            if (peMac[r][c].active && advance) activeMacs++;
+
+        let narration = '';
+        if (loadW) narration = `Phase 1 (Load W): feeding W[${loadRowIdx}, :] into top edge; existing weights shift down 1 row.`;
+        else if (!advance) narration = `STALLED (out_valid=1, out_ready=0): advance=0 freezes all PEs, input skew FFs, and output deskew FFs.`;
+        else if (outValid && inValid) narration = `Steady state: Token T${presenting} enters in_a while aligned Y[${outTok}, :] exits out_y (${activeMacs}/${N*N} MACs).`;
+        else if (outValid) narration = `Drain: aligned output row Y[${outTok}, :] exits out_y with out_valid=1 (${activeMacs}/${N*N} MACs).`;
+        else if (inValid) narration = `Wavefront fill: Token T${presenting} (X[${presenting}, :]) enters in_a; row r delayed by r skew FFs (${activeMacs}/${N*N} MACs).`;
+        else if (streamIdx < beatStream.length && presenting === null) narration = `Bubble (in_valid=0): idle diagonal stripe flows through the grid without disturbing neighboring tokens.`;
+        else narration = activeMacs > 0 ? `Pipeline drain: remaining tokens finish propagating through the grid and deskew (${activeMacs}/${N*N} MACs).` : `All ${T} tokens complete — output Y matches exact X · W.`;
+
+        trace.push({
+          cycle: cyc, loadW, loadRowIdx, wIn: clone(wIn),
+          inValid, inReady, inTok: presenting, inA: clone(inA),
+          outValid, outReady, outTok, outY: clone(outY), advance,
+          inSkew: clone(inSkew), peW: clone(peW), peA: clone(peA), peP: clone(peP),
+          peMac: clone(peMac), outDeskew: clone(outDeskew),
+          collectedY: clone(collectedY), goldenY, activeMacs, narration
+        });
+
+        if (collectedY.every((row) => row !== null) && cyc > (firstOutCycle || 0) + 1) break;
+
+        if (loadW) {
+          const nextPeW = clone(peW);
+          for (let r = N - 1; r >= 0; r--)
+            for (let c = 0; c < N; c++)
+              nextPeW[r][c] = r === 0 ? clone(wIn[c]) : clone(peW[r - 1][c]);
+          peW = nextPeW;
+        } else if (advance) {
+          const nextInSkew = clone(inSkew);
+          for (let r = 1; r < N; r++) {
+            nextInSkew[r][0] = clone(inA[r]);
+            for (let i = 1; i < r; i++) nextInSkew[r][i] = clone(inSkew[r][i - 1]);
+          }
+          const nextPeA = Array.from({ length: N }, () => Array(N));
+          const nextPeP = Array.from({ length: N }, () => Array(N));
+          for (let r = 0; r < N; r++) {
+            for (let c = 0; c < N; c++) {
+              const aIn = aGridIn[r][c], pIn = pGridIn[r][c], w = peW[r][c];
+              nextPeA[r][c] = clone(aIn);
+              nextPeP[r][c] = { val: aIn.tok !== null ? pIn.val + aIn.val * w.val : 0, tok: aIn.tok };
+            }
+          }
+          const nextOutDeskew = clone(outDeskew);
+          for (let c = 0; c < N; c++) {
+            const D = N - 1 - c;
+            if (D > 0) {
+              nextOutDeskew[c][0] = clone(peP[N - 1][c]);
+              for (let i = 1; i < D; i++) nextOutDeskew[c][i] = clone(outDeskew[c][i - 1]);
+            }
+          }
+          vPipe = [presenting, ...vPipe.slice(0, LAT - 1)];
+          inSkew = nextInSkew; peA = nextPeA; peP = nextPeP; outDeskew = nextOutDeskew;
+          collectedY = nextCollectedY;
+          if (streamIdx < beatStream.length) streamIdx++;
+        }
+
+        if (stallRemaining > 0) stallRemaining--;
+        cyc++;
+      }
+
+      state.trace = trace;
+      state.milestones = {
+        load: 0,
+        compute: N,
+        wave: Math.min(trace.length - 1, N + N + 1),
+        firstOut: firstOutCycle !== null ? firstOutCycle : Math.min(trace.length - 1, N + LAT)
+      };
+      if (state.cycle >= trace.length) state.cycle = trace.length - 1;
+    }
+
+    function render() {
+      if (!state.trace.length) return;
+      const snap = state.trace[state.cycle];
+      const { N, T, X, W, selectedPE } = state;
+      const total = state.trace.length - 1;
+
+      document.getElementById('btn-n3').classList.toggle('active', N === 3);
+      document.getElementById('btn-n4').classList.toggle('active', N === 4);
+
+      const slider = document.getElementById('cycle-slider');
+      slider.max = total;
+      slider.value = state.cycle;
+      document.getElementById('cycle-readout').textContent = `Cycle ${state.cycle} / ${total}`;
+      document.getElementById('phase-markers').innerHTML =
+        `<span>0: Load W</span><span>${state.milestones.compute}: Compute start</span><span>${state.milestones.firstOut}: 1st aligned Y[0]</span><span>${total}: Done</span>`;
+
+      const phaseBadge = snap.loadW
+        ? `<span class="badge badge-amber">PHASE 1 · LOAD W</span>`
+        : (!snap.advance ? `<span class="badge badge-rose">STALLED · advance=0</span>` : `<span class="badge badge-blue">PHASE 2 · COMPUTE</span>`);
+      const sig = (k, v, cls) => `<span class="badge ${v ? cls : ''}">${k}=${v ? 1 : 0}</span>`;
+      document.getElementById('signal-badges').innerHTML = [
+        phaseBadge,
+        sig('load_w', snap.loadW, 'badge-amber'),
+        sig('in_valid', snap.inValid, 'badge-blue'),
+        sig('out_valid', snap.outValid, 'badge-teal'),
+        sig('out_ready', snap.outReady, 'badge-emerald'),
+        `<span class="badge" style="color:var(--fg);">MACs: <strong>${snap.activeMacs}</strong>/${N * N}</span>`
+      ].join('');
+      document.getElementById('narration').textContent = snap.narration;
+
+      document.getElementById('token-legend').innerHTML = Array.from({ length: T }, (_, t) =>
+        `<span class="badge tok-chip ${tokClass(t)}" style="color:var(--fg);"><span class="tok-dot"></span>T${t}</span>`
+      ).join('');
+
+      // Hardware grid
+      const leftW = N === 4 ? '234px' : '196px';
+      const cols = `grid-template-columns: ${leftW} repeat(${N}, minmax(100px, 1fr));`;
+      let html = '';
+
+      // Top edge
+      html += `<div class="grid-row mono" style="${cols}">`;
+      html += `<div style="text-align:right;padding-right:6px;font-size:11.5px;" class="${snap.loadW ? 'text-amber bold' : 'muted'}">
+        ${snap.loadW ? `w_in ← W[${snap.loadRowIdx},:]` : 'top edge (p_in = 0)'}
+      </div>`;
+      for (let c = 0; c < N; c++) {
+        if (snap.loadW) {
+          const w = snap.wIn[c];
+          html += `<div class="top-cell loading"><div class="bold">w_in[${c}] = ${w.val}</div><div class="sub-tiny">↓ W[${w.srcRow},${c}]</div></div>`;
+        } else {
+          html += `<div class="top-cell">p_in[${c}] = 0 ↓</div>`;
+        }
+      }
+      html += `</div>`;
+
+      // N PE rows
+      for (let r = 0; r < N; r++) {
+        const isRowSel = selectedPE && selectedPE.r === r;
+        html += `<div class="grid-row ${isRowSel ? 'row-hi' : ''}" style="${cols}">`;
+
+        // Input + skew FFs
+        const aIn = snap.inA[r];
+        let left = `<div class="skew-lane mono">`;
+        left += `<div class="in-pill ${aIn.tok !== null ? `active tok-chip ${tokClass(aIn.tok)}` : ''}">
+          ${aIn.tok !== null ? `<div>${aIn.val}</div><div class="sub-tiny">T${aIn.tok}[${r}]</div>` : `<div>—</div><div class="sub-tiny">in[${r}]</div>`}
+        </div><span class="muted">→</span>`;
+        if (r === 0) {
+          left += `<span class="zero-ff">0 FF</span>`;
+        } else {
+          for (let i = 0; i < r; i++) {
+            const ff = snap.inSkew[r][i];
+            left += `<div class="ff-box ${ff.tok !== null ? `active tok-chip ${tokClass(ff.tok)}` : ''}" title="Input skew FF ${i + 1} (row ${r})">
+              <div>${ff.tok !== null ? ff.val : '·'}</div>
+              <div class="sub-tiny">${ff.tok !== null ? `T${ff.tok}` : 'FF'}</div>
+            </div>`;
+          }
+        }
+        left += `<span class="muted">→</span></div>`;
+        html += left;
+
+        // PE boxes
+        for (let c = 0; c < N; c++) {
+          const w = snap.peW[r][c], mac = snap.peMac[r][c], pOut = snap.peP[r][c];
+          const isSel = selectedPE && selectedPE.r === r && selectedPE.c === c;
+          const isColSel = selectedPE && selectedPE.c === c;
+          html += `<button data-pe-r="${r}" data-pe-c="${c}" class="pe-card mono ${mac.active ? `tok-chip ${tokClass(mac.aTok)}` : ''} ${isSel ? 'pe-selected' : ''} ${isColSel ? 'col-hi' : ''}">
+            <div class="pe-top">
+              <span class="muted bold">PE[${r},${c}]</span>
+              ${mac.active ? `<span class="bold" style="display:inline-flex;align-items:center;gap:4px;"><span class="tok-dot"></span>T${mac.aTok}</span>` : (w.srcRow !== null ? `<span class="text-amber">W[${w.srcRow},${c}]</span>` : `<span class="muted">idle</span>`)}
+            </div>
+            <div class="pe-mid">
+              <span class="w-pill">w=${w.val}</span>
+              <span class="muted">${mac.active ? `a=${mac.aVal}→` : (pOut.tok !== null ? `p=${pOut.val}↓` : '')}</span>
+            </div>
+            <div class="pe-bot">
+              ${mac.active ? `<span class="bold">${mac.pVal}+${mac.aVal}×${mac.wVal}=${mac.sum}</span>` : (snap.loadW ? `<span class="text-amber">${w.srcRow !== null ? `loaded W[${w.srcRow},${c}]` : 'empty'}</span>` : `<span class="muted">p_out=${pOut.tok !== null ? `${pOut.val} (T${pOut.tok})` : '0'}</span>`)}
+            </div>
+          </button>`;
+        }
+        html += `</div>`;
+      }
+
+      // Output deskew
+      html += `<div class="deskew-wrap">`;
+      for (let stage = 0; stage < N - 1; stage++) {
+        html += `<div class="grid-row mono" style="${cols}">`;
+        html += `<div class="muted" style="text-align:right;padding-right:6px;font-size:11.5px;">${stage === 0 ? 'Output Deskew FFs' : (stage === 1 ? '(col c waits N−1−c)' : '')}</div>`;
+        for (let c = 0; c < N; c++) {
+          const D = N - 1 - c;
+          if (stage < D) {
+            const ff = snap.outDeskew[c][stage];
+            html += `<div><div class="deskew-ff ${ff.tok !== null ? `active tok-chip ${tokClass(ff.tok)}` : ''}">${ff.tok !== null ? `${ff.val} <span style="opacity:0.8">(T${ff.tok})</span>` : `FF ${stage + 1}`}</div></div>`;
+          } else {
+            html += `<div class="muted" style="text-align:center;">│</div>`;
+          }
+        }
+        html += `</div>`;
+      }
+      html += `</div>`;
+
+      // Aligned output bar
+      html += `<div class="grid-row mono out-bar ${snap.outValid ? 'valid' : ''}" style="${cols}">`;
+      html += `<div style="text-align:right;padding-right:6px;font-size:11.5px;" class="${snap.outValid ? 'text-teal bold' : 'muted'}">
+        ${snap.outValid ? `out_y (T${snap.outTok}) ✓` : 'out_y (waiting)'}
+      </div>`;
+      for (let c = 0; c < N; c++) {
+        const y = snap.outY[c];
+        html += `<div class="out-cell ${snap.outValid ? `valid tok-chip ${tokClass(snap.outTok)}` : ''}">
+          ${snap.outValid ? `Y[${snap.outTok},${c}] = ${y.val}` : `col ${c}: —`}
+        </div>`;
+      }
+      html += `</div>`;
+
+      document.getElementById('array-canvas').innerHTML = html;
+
+      document.querySelectorAll('[data-pe-r]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const r = Number(btn.dataset.peR), c = Number(btn.dataset.peC);
+          state.selectedPE = (state.selectedPE && state.selectedPE.r === r && state.selectedPE.c === c) ? null : { r, c };
+          render();
+        });
+      });
+
+      const insp = document.getElementById('pe-inspector');
+      if (selectedPE) {
+        const { r, c } = selectedPE, mac = snap.peMac[r][c], w = snap.peW[r][c];
+        insp.innerHTML = `
+          <div class="mono"><strong>PE[${r},${c}]</strong> · <span class="text-amber bold">Weight Row ${r}: W[${r},:] = [${W[r].join(', ')}]</span> · <span class="text-teal bold">Output Col ${c}: Y[t,${c}] = Σ X[t,r]·W[r,${c}]</span></div>
+          <div class="mono muted">${mac.active ? `Now computing T${mac.aTok}: p_out &lt;= ${mac.pVal} + (${mac.aVal} × ${w.val}) = <strong>${mac.sum}</strong>` : `Stationary w_reg = ${w.val}`}</div>
+        `;
+      } else {
+        insp.innerHTML = `<span class="muted">Tip: click any <code>PE[r,c]</code> above to highlight its <strong>Weight Row W[r,:]</strong> (amber) and <strong>Output Column W[:,c]</strong> (teal).</span>`;
+      }
+
+      // Matrix X
+      let xHtml = `<table class="mat mono"><thead><tr><th>Row</th>${Array.from({ length: N }, (_, k) => `<th>k=${k}</th>`).join('')}</tr></thead><tbody>`;
+      for (let t = 0; t < T; t++) {
+        const feeding = !snap.loadW && snap.inTok === t;
+        xHtml += `<tr class="${feeding ? `tok-chip ${tokClass(t)}` : ''}"><td><span class="tok-dot ${tokClass(t)}" style="margin-right:5px;"></span>T${t}${feeding ? ' →' : ''}</td>`;
+        for (let k = 0; k < N; k++) {
+          xHtml += `<td class="${selectedPE && selectedPE.r === k ? 'cell-hi-blue' : ''}"><input data-mat="X" data-r="${t}" data-c="${k}" type="number" min="-128" max="127" value="${X[t][k]}" /></td>`;
+        }
+        xHtml += `</tr>`;
+      }
+      document.getElementById('mat-x').innerHTML = xHtml + `</tbody></table>`;
+
+      // Matrix W
+      let wHtml = `<table class="mat mono"><thead><tr><th>Row</th>${Array.from({ length: N }, (_, c) => `<th>c=${c}</th>`).join('')}</tr></thead><tbody>`;
+      for (let r = 0; r < N; r++) {
+        const loading = snap.loadW && snap.loadRowIdx === r;
+        const rowHi = loading || (selectedPE && selectedPE.r === r);
+        wHtml += `<tr class="${rowHi ? 'row-hi-amber' : ''}"><td class="${loading ? 'text-amber' : 'muted'}">W[${r},:]${loading ? ' ↓' : ''}</td>`;
+        for (let c = 0; c < N; c++) {
+          wHtml += `<td class="${selectedPE && selectedPE.c === c ? 'cell-hi-teal' : ''}"><input data-mat="W" data-r="${r}" data-c="${c}" type="number" min="-128" max="127" value="${W[r][c]}" /></td>`;
+        }
+        wHtml += `</tr>`;
+      }
+      document.getElementById('mat-w').innerHTML = wHtml + `</tbody></table>`;
+
+      // Matrix Y
+      let done = 0, ok = true;
+      let yHtml = `<table class="mat mono"><thead><tr><th>Token</th>${Array.from({ length: N }, (_, c) => `<th>c=${c}</th>`).join('')}</tr></thead><tbody>`;
+      for (let t = 0; t < T; t++) {
+        const justOut = snap.outValid && snap.outReady && snap.outTok === t;
+        const vals = justOut ? snap.outY.map((e) => e.val) : snap.collectedY[t];
+        if (vals) {
+          done++;
+          for (let c = 0; c < N; c++) if (vals[c] !== snap.goldenY[t][c]) ok = false;
+        }
+        yHtml += `<tr class="${justOut ? 'row-hi-teal' : ''}"><td><span class="tok-dot ${tokClass(t)}" style="margin-right:5px;"></span>Y[${t},:]</td>`;
+        for (let c = 0; c < N; c++) {
+          yHtml += `<td class="${selectedPE && selectedPE.c === c ? 'cell-hi-teal' : ''} ${vals ? 'bold' : 'muted'}">${vals ? vals[c] : `<span class="faded">${snap.goldenY[t][c]}</span>`}</td>`;
+        }
+        yHtml += `</tr>`;
+      }
+      document.getElementById('mat-y').innerHTML = yHtml + `</tbody></table>`;
+
+      const vb = document.getElementById('verify-badge');
+      if (done === 0) { vb.textContent = 'faded = expected X·W'; vb.className = 'mono muted'; }
+      else if (done === T && ok) { vb.textContent = `✓ ${T}/${T} bit-exact`; vb.className = 'mono bold text-emerald'; }
+      else { vb.textContent = `${done}/${T} rows out ${ok ? '✓' : '✗'}`; vb.className = 'mono bold text-teal'; }
+
+      document.querySelectorAll('input[data-mat]').forEach((inp) => {
+        inp.addEventListener('change', () => {
+          const v = Math.max(-128, Math.min(127, parseInt(inp.value, 10) || 0));
+          const r = Number(inp.dataset.r), c = Number(inp.dataset.c);
+          if (inp.dataset.mat === 'X') state.X[r][c] = v; else state.W[r][c] = v;
+          buildTrace(); render();
+        });
+      });
+
+      document.getElementById('btn-play').textContent = state.playing ? '⏸ Pause' : '▶ Play';
+    }
+
+    function stopPlay(doRender = true) {
+      state.playing = false;
+      if (state.timer) { clearInterval(state.timer); state.timer = null; }
+      if (doRender && state.trace.length) render();
+    }
+    function startPlay() {
+      if (state.cycle >= state.trace.length - 1) state.cycle = 0;
+      state.playing = true;
+      const ms = Number(document.getElementById('speed-select').value);
+      state.timer = setInterval(() => {
+        if (state.cycle < state.trace.length - 1) { state.cycle++; render(); } else stopPlay();
+      }, ms);
+      render();
+    }
+    function resetPreset(N, preset) {
+      stopPlay(false);
+      state.N = N; state.preset = preset;
+      const { X, W } = makeMatrices(N, state.T, preset);
+      state.X = X; state.W = W; state.selectedPE = null; state.cycle = 0;
+      buildTrace(); render();
+    }
+
+    document.getElementById('btn-n3').addEventListener('click', () => resetPreset(3, state.preset));
+    document.getElementById('btn-n4').addEventListener('click', () => resetPreset(4, state.preset));
+    document.getElementById('preset-select').addEventListener('change', (e) => resetPreset(state.N, e.target.value));
+    document.getElementById('chk-bubble').addEventListener('change', (e) => { state.injectBubble = e.target.checked; buildTrace(); render(); });
+    document.getElementById('chk-stall').addEventListener('change', (e) => { state.injectStall = e.target.checked; buildTrace(); render(); });
+    document.getElementById('btn-theme').addEventListener('click', () => {
+      const root = document.documentElement;
+      const isDark = root.dataset.theme === 'dark' || (!root.dataset.theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      root.dataset.theme = isDark ? 'light' : 'dark';
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => { stopPlay(); state.cycle = 0; render(); });
+    document.getElementById('btn-prev').addEventListener('click', () => { stopPlay(); state.cycle = Math.max(0, state.cycle - 1); render(); });
+    document.getElementById('btn-next').addEventListener('click', () => { stopPlay(); state.cycle = Math.min(state.trace.length - 1, state.cycle + 1); render(); });
+    document.getElementById('btn-play').addEventListener('click', () => (state.playing ? stopPlay() : startPlay()));
+    document.getElementById('speed-select').addEventListener('change', () => { if (state.playing) { stopPlay(); startPlay(); } });
+    document.getElementById('cycle-slider').addEventListener('input', (e) => { stopPlay(); state.cycle = Number(e.target.value); render(); });
+
+    document.getElementById('jmp-load').addEventListener('click', () => { stopPlay(); state.cycle = state.milestones.load; render(); });
+    document.getElementById('jmp-compute').addEventListener('click', () => { stopPlay(); state.cycle = state.milestones.compute; render(); });
+    document.getElementById('jmp-wave').addEventListener('click', () => { stopPlay(); state.cycle = state.milestones.wave; render(); });
+    document.getElementById('jmp-firstout').addEventListener('click', () => { stopPlay(); state.cycle = state.milestones.firstOut; render(); });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (e.key === 'ArrowRight') { stopPlay(); state.cycle = Math.min(state.trace.length - 1, state.cycle + 1); render(); }
+      else if (e.key === 'ArrowLeft') { stopPlay(); state.cycle = Math.max(0, state.cycle - 1); render(); }
+      else if (e.key === ' ') { e.preventDefault(); state.playing ? stopPlay() : startPlay(); }
+    });
+
+    resetPreset(4, 'simple');
+  </script>
+</body>
+</html>

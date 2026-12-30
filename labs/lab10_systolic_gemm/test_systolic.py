@@ -44,12 +44,15 @@ async def reset(dut):
 
 
 async def load_weights(dut, W: np.ndarray):
-    """Shift an (N, N) int8 weight tile top-down (bottom row W[N-1] first)."""
-    for r in range(N - 1, -1, -1):
+    """Load an (N_out=N, K=N) int8 weight tile (PyTorch/Labs 3-9 layout: row n = output neuron n).
+
+    Shifts W^T top-down (column W[:, N-1] first, W[:, 0] last) so PE column n holds W[n, :].
+    """
+    for k in range(N - 1, -1, -1):
         await RisingEdge(dut.clk)
         dut.load_w.value = 1
         dut.in_valid.value = 0
-        dut.w_in.value = pack_lanes(W[r], 8)
+        dut.w_in.value = pack_lanes(W[:, k], 8)
     await RisingEdge(dut.clk)
     dut.load_w.value = 0
     dut.w_in.value = 0
@@ -91,7 +94,7 @@ async def random_stalls_and_reload(dut):
     for trial, T in enumerate((1, 7, 16, 24)):
         W = rng.integers(-128, 128, size=(N, N), dtype=np.int8)
         X = rng.integers(-128, 128, size=(T, N), dtype=np.int8)
-        want = X.astype(np.int64) @ W.astype(np.int64)
+        want = X.astype(np.int64) @ W.astype(np.int64).T
 
         await load_weights(dut, W)
         got = []
@@ -111,7 +114,7 @@ async def full_throughput_prefill(dut):
     T = 64
     W = rng.integers(-128, 128, size=(N, N), dtype=np.int8)
     X = rng.integers(-128, 128, size=(T, N), dtype=np.int8)
-    want = X.astype(np.int64) @ W.astype(np.int64)
+    want = X.astype(np.int64) @ W.astype(np.int64).T
 
     await load_weights(dut, W)
     got = []

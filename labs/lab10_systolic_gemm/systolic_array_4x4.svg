@@ -1,0 +1,393 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 678" width="1060" height="678" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#0d9488"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#d97706"/>
+    </marker>
+  </defs>
+
+  <!-- Card background -->
+  <rect x="1" y="1" width="1058" height="676" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="22" y="27" font-size="15.5" font-weight="700" fill="#0f172a">4×4 Weight-Stationary Systolic Array — Y = X · Wᵀ (PyTorch &amp; Labs 3–9 Layout)</text>
+  <text x="22" y="45" font-size="11.3" fill="#475569">Computes Y[t, n] = X[t, :] · W[n, :] for X (T × 4) and W (4 × 4). PE column n holds weight row W[n, :] vertically; latency = 2N − 1 = 7 cycles.</text>
+
+  <!-- ==================== TOP-LEFT: ACTIVATION MATRIX X (T x 4) ==================== -->
+  <g transform="translate(18, 56)">
+    <rect x="0" y="0" width="210" height="86" rx="7" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.3"/>
+    <text x="10" y="16" font-size="10.5" font-weight="700" fill="#1e3a8a">Activation matrix X (T × 4)</text>
+    <text x="10" y="29" font-size="9.4" fill="#1d4ed8">1 horizontal row = 1 token vector</text>
+
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.6" text-anchor="middle">
+      <!-- row t=0 (faded) -->
+      <text x="10" y="45" fill="#94a3b8" text-anchor="start">t=0</text>
+      <rect x="44" y="35" width="37" height="14" rx="2" fill="#ffffff" stroke="#cbd5e1"/>
+      <rect x="83" y="35" width="37" height="14" rx="2" fill="#ffffff" stroke="#cbd5e1"/>
+      <rect x="122" y="35" width="37" height="14" rx="2" fill="#ffffff" stroke="#cbd5e1"/>
+      <rect x="161" y="35" width="37" height="14" rx="2" fill="#ffffff" stroke="#cbd5e1"/>
+      <text x="62.5" y="45" fill="#64748b">x0,0</text><text x="101.5" y="45" fill="#64748b">x0,1</text>
+      <text x="140.5" y="45" fill="#64748b">x0,2</text><text x="179.5" y="45" fill="#64748b">x0,3</text>
+
+      <!-- highlighted activation row t -->
+      <rect x="6" y="52" width="198" height="18" rx="3" fill="#2563eb"/>
+      <text x="10" y="64" font-size="8.1" fill="#dbeafe" font-weight="700" text-anchor="start">row t</text>
+      <text x="63" y="64" font-size="8.1" fill="#ffffff" font-weight="700">X[t,0]</text>
+      <text x="102" y="64" font-size="8.1" fill="#ffffff" font-weight="700">X[t,1]</text>
+      <text x="141" y="64" font-size="8.1" fill="#ffffff" font-weight="700">X[t,2]</text>
+      <text x="180" y="64" font-size="8.1" fill="#ffffff" font-weight="700">X[t,3]</text>
+
+      <text x="10" y="80" fill="#94a3b8" text-anchor="start">t+1</text>
+      <text x="120" y="80" fill="#94a3b8">… next token beats …</text>
+    </g>
+  </g>
+  <!-- Connector from Activation Matrix down to in_a bus -->
+  <path d="M 106 142 L 106 164" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+
+  <!-- ==================== TOP-MIDDLE: PHASE 1 WEIGHT LOAD ==================== -->
+  <g transform="translate(354, 58)">
+    <rect x="0" y="0" width="438" height="54" rx="7" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="5,3"/>
+    <text x="219" y="17" font-size="10.8" font-weight="700" text-anchor="middle" fill="#92400e">Phase 1 · Weight Shift-Load (load_w = 1, 4 cycles) — shifts Wᵀ rows top → bottom</text>
+    <text x="219" y="33" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.4" text-anchor="middle" fill="#b45309">cyc 0: W[:,3]  →  cyc 1: W[:,2]  →  cyc 2: W[:,1]  →  cyc 3: W[:,0]</text>
+    <text x="219" y="47" font-size="8.9" text-anchor="middle" fill="#78350f">Loads W[:, k] so PE col n holds weight row W[n, :] · Phase 2 (load_w = 0): top p_in = 0</text>
+  </g>
+  <!-- Weight load arrows into top of PE grid -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.6" text-anchor="middle">
+    <line x1="405" y1="112" x2="405" y2="136" stroke="#d97706" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+    <text x="405" y="128" dx="27" fill="#b45309">w_in[0]</text>
+    <line x1="517" y1="112" x2="517" y2="136" stroke="#d97706" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+    <text x="517" y="128" dx="27" fill="#b45309">w_in[1]</text>
+    <line x1="629" y1="112" x2="629" y2="136" stroke="#d97706" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+    <text x="629" y="128" dx="27" fill="#b45309">w_in[2]</text>
+    <line x1="741" y1="112" x2="741" y2="136" stroke="#d97706" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+    <text x="741" y="128" dx="27" fill="#b45309">w_in[3]</text>
+  </g>
+
+  <!-- ==================== TOP-RIGHT: WEIGHT MATRIX W (4 x 4, N_out x K) ==================== -->
+  <g transform="translate(816, 56)">
+    <rect x="0" y="0" width="226" height="90" rx="7" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.4"/>
+    <text x="10" y="16" font-size="10.5" font-weight="700" fill="#92400e">Weight matrix W (4 × 4 = N_out × K)</text>
+    <text x="10" y="29" font-size="9.3" fill="#b45309">1 horizontal row = 1 output neuron</text>
+
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" text-anchor="middle">
+      <!-- highlighted weight row 0 -->
+      <rect x="6" y="36" width="214" height="18" rx="3" fill="#d97706"/>
+      <text x="10" y="48" font-size="8.1" fill="#fef3c7" font-weight="700" text-anchor="start">row 0</text>
+      <text x="68" y="48" font-size="8.1" fill="#ffffff" font-weight="700">W[0,0]</text>
+      <text x="110" y="48" font-size="8.1" fill="#ffffff" font-weight="700">W[0,1]</text>
+      <text x="152" y="48" font-size="8.1" fill="#ffffff" font-weight="700">W[0,2]</text>
+      <text x="194" y="48" font-size="8.1" fill="#ffffff" font-weight="700">W[0,3]</text>
+
+      <!-- row 1 -->
+      <text x="10" y="68" fill="#92400e" text-anchor="start">row 1</text>
+      <rect x="48" y="58" width="40" height="14" rx="2" fill="#ffffff" stroke="#fcd34d"/>
+      <rect x="90" y="58" width="40" height="14" rx="2" fill="#ffffff" stroke="#fcd34d"/>
+      <rect x="132" y="58" width="40" height="14" rx="2" fill="#ffffff" stroke="#fcd34d"/>
+      <rect x="174" y="58" width="40" height="14" rx="2" fill="#ffffff" stroke="#fcd34d"/>
+      <text x="68" y="68" fill="#78350f">w1,0</text><text x="110" y="68" fill="#78350f">w1,1</text>
+      <text x="152" y="68" fill="#78350f">w1,2</text><text x="194" y="68" fill="#78350f">w1,3</text>
+
+      <text x="10" y="84" fill="#b45309" text-anchor="start">n=2,3</text>
+      <text x="132" y="84" fill="#b45309">… stored vertically in cols 2, 3 …</text>
+    </g>
+  </g>
+  <!-- Connector from Weight Matrix down to Transpose Explanation -->
+  <line x1="929" y1="146" x2="929" y2="158" stroke="#d97706" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+
+  <!-- ==================== COLUMN 0 HIGHLIGHT BAND (WEIGHT ROW 0 = W[0, :]) ==================== -->
+  <rect x="355" y="139" width="100" height="302" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
+
+  <!-- Column header pills above PE grid (y=143..161) -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.8" text-anchor="middle">
+    <rect x="362" y="143" width="86" height="17" rx="4" fill="#d97706"/>
+    <text x="405" y="155" font-weight="700" fill="#ffffff">col 0: W[0,:]</text>
+
+    <rect x="474" y="143" width="86" height="17" rx="4" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="517" y="155" font-weight="600" fill="#475569">col 1: W[1,:]</text>
+
+    <rect x="586" y="143" width="86" height="17" rx="4" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="629" y="155" font-weight="600" fill="#475569">col 2: W[2,:]</text>
+
+    <rect x="698" y="143" width="86" height="17" rx="4" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="741" y="155" font-weight="600" fill="#475569">col 3: W[3,:]</text>
+  </g>
+
+  <!-- ==================== LEFT: ACTIVATION ROW INPUT & TRIANGULAR SKEW ==================== -->
+  <text x="276" y="144" font-size="10" font-weight="700" text-anchor="middle" fill="#334155">Input Skew (FFs)</text>
+  <text x="276" y="156" font-size="8.8" text-anchor="middle" fill="#64748b">row k delayed k cycles</text>
+
+  <!-- Activation lane box spanning PE rows (y=168..438) -->
+  <rect x="18" y="168" width="176" height="270" rx="7" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4"/>
+  <g transform="translate(26, 240)">
+    <text x="0" y="0" font-size="10.2" font-weight="700" fill="#1e3a8a">Activation</text>
+    <text x="0" y="14" font-size="10.2" font-weight="700" fill="#1e3a8a">Row t</text>
+    <text x="0" y="30" font-size="8.8" fill="#1d4ed8">1 token vector</text>
+    <text x="0" y="42" font-size="8.8" fill="#1d4ed8">X[t, 0..3]</text>
+    <text x="0" y="58" font-size="8.5" fill="#475569">PE row k carries</text>
+    <text x="0" y="70" font-size="8.5" fill="#475569">X[t, k] right →</text>
+    <text x="0" y="82" font-size="8.5" fill="#475569">across all cols</text>
+  </g>
+
+  <!-- 4 Activation elements + Input Skew triangles (aligned with PE centers y=191, 263, 335, 407) -->
+  <!-- Row k=0: y = 191 (0 cyc skew) -->
+  <g>
+    <rect x="108" y="178" width="78" height="26" rx="4" fill="#2563eb"/>
+    <text x="147" y="194" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" text-anchor="middle" fill="#ffffff">X[t, 0]</text>
+    <line x1="186" y1="191" x2="358" y2="191" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+    <rect x="248" y="180" width="52" height="19" rx="9" fill="#ffffff" stroke="#93c5fd"/>
+    <text x="274" y="193" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="700" text-anchor="middle" fill="#1d4ed8">0 cyc</text>
+  </g>
+
+  <!-- Row k=1: y = 263 (1 FF skew) -->
+  <g>
+    <rect x="108" y="250" width="78" height="26" rx="4" fill="#2563eb"/>
+    <text x="147" y="266" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" text-anchor="middle" fill="#ffffff">X[t, 1]</text>
+    <line x1="186" y1="263" x2="308" y2="263" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+    <rect x="311" y="250" width="28" height="26" rx="3" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+    <text x="325" y="266" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="700" text-anchor="middle" fill="#334155">FF</text>
+    <line x1="339" y1="263" x2="358" y2="263" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+    <text x="248" y="257" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="600" text-anchor="middle" fill="#475569">+1 cyc</text>
+  </g>
+
+  <!-- Row k=2: y = 335 (2 FF skew) -->
+  <g>
+    <rect x="108" y="322" width="78" height="26" rx="4" fill="#2563eb"/>
+    <text x="147" y="338" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" text-anchor="middle" fill="#ffffff">X[t, 2]</text>
+    <line x1="186" y1="335" x2="268" y2="335" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+    <rect x="271" y="322" width="28" height="26" rx="3" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+    <text x="285" y="338" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="700" text-anchor="middle" fill="#334155">FF</text>
+    <line x1="299" y1="335" x2="308" y2="335" stroke="#2563eb" stroke-width="1.4" marker-end="url(#arr-blue)"/>
+    <rect x="311" y="322" width="28" height="26" rx="3" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+    <text x="325" y="338" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="700" text-anchor="middle" fill="#334155">FF</text>
+    <line x1="339" y1="335" x2="358" y2="335" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+    <text x="228" y="329" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="600" text-anchor="middle" fill="#475569">+2 cyc</text>
+  </g>
+
+  <!-- Row k=3: y = 407 (3 FF skew) -->
+  <g>
+    <rect x="108" y="394" width="78" height="26" rx="4" fill="#2563eb"/>
+    <text x="147" y="410" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" text-anchor="middle" fill="#ffffff">X[t, 3]</text>
+    <line x1="186" y1="407" x2="228" y2="407" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+    <rect x="231" y="394" width="28" height="26" rx="3" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+    <text x="245" y="410" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="700" text-anchor="middle" fill="#334155">FF</text>
+    <line x1="259" y1="407" x2="268" y2="407" stroke="#2563eb" stroke-width="1.4" marker-end="url(#arr-blue)"/>
+    <rect x="271" y="394" width="28" height="26" rx="3" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+    <text x="285" y="410" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="700" text-anchor="middle" fill="#334155">FF</text>
+    <line x1="299" y1="407" x2="308" y2="407" stroke="#2563eb" stroke-width="1.4" marker-end="url(#arr-blue)"/>
+    <rect x="311" y="394" width="28" height="26" rx="3" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+    <text x="325" y="410" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="700" text-anchor="middle" fill="#334155">FF</text>
+    <line x1="339" y1="407" x2="358" y2="407" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+    <text x="208" y="399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="600" text-anchor="middle" fill="#475569">+3</text>
+  </g>
+
+  <!-- ==================== 4x4 SYSTOLIC PE GRID ==================== -->
+  <!-- PE coords: cols x = 362, 474, 586, 698 (w=86); rows y = 166, 238, 310, 382 (h=50) -->
+  <!-- Horizontal activation arrows (blue) -->
+  <g stroke="#2563eb" stroke-width="1.5" marker-end="url(#arr-blue)">
+    <line x1="448" y1="191" x2="471" y2="191"/><line x1="560" y1="191" x2="583" y2="191"/><line x1="672" y1="191" x2="695" y2="191"/>
+    <line x1="448" y1="263" x2="471" y2="263"/><line x1="560" y1="263" x2="583" y2="263"/><line x1="672" y1="263" x2="695" y2="263"/>
+    <line x1="448" y1="335" x2="471" y2="335"/><line x1="560" y1="335" x2="583" y2="335"/><line x1="672" y1="335" x2="695" y2="335"/>
+    <line x1="448" y1="407" x2="471" y2="407"/><line x1="560" y1="407" x2="583" y2="407"/><line x1="672" y1="407" x2="695" y2="407"/>
+  </g>
+
+  <!-- Vertical partial-sum arrows (teal) -->
+  <g stroke="#0d9488" stroke-width="1.5" marker-end="url(#arr-teal)">
+    <line x1="405" y1="216" x2="405" y2="235"/><line x1="405" y1="288" x2="405" y2="307"/><line x1="405" y1="360" x2="405" y2="379"/>
+    <line x1="517" y1="216" x2="517" y2="235"/><line x1="517" y1="288" x2="517" y2="307"/><line x1="517" y1="360" x2="517" y2="379"/>
+    <line x1="629" y1="216" x2="629" y2="235"/><line x1="629" y1="288" x2="629" y2="307"/><line x1="629" y1="360" x2="629" y2="379"/>
+    <line x1="741" y1="216" x2="741" y2="235"/><line x1="741" y1="288" x2="741" y2="307"/><line x1="741" y1="360" x2="741" y2="379"/>
+  </g>
+
+  <!-- PE Boxes: PE[k, n] holds W[n, k] (col n holds weight row W[n, 0..3]) -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">
+    <!-- Row k=0 -->
+    <rect x="362" y="166" width="86" height="50" rx="6" fill="#ffffff" stroke="#d97706" stroke-width="1.7"/>
+    <text x="405" y="184" font-size="9" fill="#64748b">PE[0,0]</text>
+    <text x="405" y="202" font-size="11" font-weight="700" fill="#92400e">W[0,0]</text>
+
+    <rect x="474" y="166" width="86" height="50" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="517" y="184" font-size="9" fill="#64748b">PE[0,1]</text>
+    <text x="517" y="202" font-size="11" font-weight="700" fill="#b45309">W[1,0]</text>
+
+    <rect x="586" y="166" width="86" height="50" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="629" y="184" font-size="9" fill="#64748b">PE[0,2]</text>
+    <text x="629" y="202" font-size="11" font-weight="700" fill="#b45309">W[2,0]</text>
+
+    <rect x="698" y="166" width="86" height="50" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="741" y="184" font-size="9" fill="#64748b">PE[0,3]</text>
+    <text x="741" y="202" font-size="11" font-weight="700" fill="#b45309">W[3,0]</text>
+
+    <!-- Row k=1 -->
+    <rect x="362" y="238" width="86" height="50" rx="6" fill="#ffffff" stroke="#d97706" stroke-width="1.7"/>
+    <text x="405" y="256" font-size="9" fill="#64748b">PE[1,0]</text>
+    <text x="405" y="274" font-size="11" font-weight="700" fill="#92400e">W[0,1]</text>
+
+    <rect x="474" y="238" width="86" height="50" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="517" y="256" font-size="9" fill="#64748b">PE[1,1]</text>
+    <text x="517" y="274" font-size="11" font-weight="700" fill="#b45309">W[1,1]</text>
+
+    <rect x="586" y="238" width="86" height="50" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="629" y="256" font-size="9" fill="#64748b">PE[1,2]</text>
+    <text x="629" y="274" font-size="11" font-weight="700" fill="#b45309">W[2,1]</text>
+
+    <rect x="698" y="238" width="86" height="50" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="741" y="256" font-size="9" fill="#64748b">PE[1,3]</text>
+    <text x="741" y="274" font-size="11" font-weight="700" fill="#b45309">W[3,1]</text>
+
+    <!-- Row k=2 -->
+    <rect x="362" y="310" width="86" height="50" rx="6" fill="#ffffff" stroke="#d97706" stroke-width="1.7"/>
+    <text x="405" y="328" font-size="9" fill="#64748b">PE[2,0]</text>
+    <text x="405" y="346" font-size="11" font-weight="700" fill="#92400e">W[0,2]</text>
+
+    <rect x="474" y="310" width="86" height="50" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="517" y="328" font-size="9" fill="#64748b">PE[2,1]</text>
+    <text x="517" y="346" font-size="11" font-weight="700" fill="#b45309">W[1,2]</text>
+
+    <rect x="586" y="310" width="86" height="50" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="629" y="328" font-size="9" fill="#64748b">PE[2,2]</text>
+    <text x="629" y="346" font-size="11" font-weight="700" fill="#b45309">W[2,2]</text>
+
+    <rect x="698" y="310" width="86" height="50" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="741" y="328" font-size="9" fill="#64748b">PE[2,3]</text>
+    <text x="741" y="346" font-size="11" font-weight="700" fill="#b45309">W[3,2]</text>
+
+    <!-- Row k=3 -->
+    <rect x="362" y="382" width="86" height="50" rx="6" fill="#ffffff" stroke="#d97706" stroke-width="1.7"/>
+    <text x="405" y="400" font-size="9" fill="#64748b">PE[3,0]</text>
+    <text x="405" y="418" font-size="11" font-weight="700" fill="#92400e">W[0,3]</text>
+
+    <rect x="474" y="382" width="86" height="50" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="517" y="400" font-size="9" fill="#64748b">PE[3,1]</text>
+    <text x="517" y="418" font-size="11" font-weight="700" fill="#b45309">W[1,3]</text>
+
+    <rect x="586" y="382" width="86" height="50" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="629" y="400" font-size="9" fill="#64748b">PE[3,2]</text>
+    <text x="629" y="418" font-size="11" font-weight="700" fill="#b45309">W[2,3]</text>
+
+    <rect x="698" y="382" width="86" height="50" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+    <text x="741" y="400" font-size="9" fill="#64748b">PE[3,3]</text>
+    <text x="741" y="418" font-size="11" font-weight="700" fill="#b45309">W[3,3]</text>
+  </g>
+
+  <!-- ==================== RIGHT SIDE: TRANSPOSE CALLOUT & PE ZOOM-IN ==================== -->
+  <!-- Why W sits transposed in the PE grid -->
+  <g transform="translate(816, 161)">
+    <rect x="0" y="0" width="226" height="82" rx="7" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>
+    <text x="10" y="18" font-size="10.2" font-weight="700" fill="#92400e">PE Col n holds Weight Row W[n, :]</text>
+    <text x="10" y="33" font-size="9.2" fill="#78350f">W sits transposed (Wᵀ) inside the grid:</text>
+    <text x="10" y="47" font-size="9.2" fill="#78350f">row W[0, 0..3] lives vertically down col 0</text>
+    <text x="10" y="61" font-size="9.2" fill="#78350f">so partial sums flow top → bottom along</text>
+    <text x="10" y="75" font-size="9.2" fill="#78350f">vertical FPGA DSP cascades (PCIN→PCOUT).</text>
+  </g>
+
+  <!-- Inside One PE (Zoom-in) -->
+  <g transform="translate(816, 254)">
+    <rect x="0" y="0" width="226" height="186" rx="7" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+    <text x="113" y="18" font-size="10.5" font-weight="700" text-anchor="middle" fill="#0f172a">Inside PE[k, n] (pe_ws.sv)</text>
+
+    <!-- p_in arrow top -->
+    <line x1="113" y1="27" x2="113" y2="50" stroke="#0d9488" stroke-width="1.5" marker-end="url(#arr-teal)"/>
+    <text x="120" y="41" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.8" fill="#0f766e">p_in (from above)</text>
+
+    <!-- PE inner box -->
+    <rect x="43" y="53" width="140" height="84" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.3"/>
+    <rect x="53" y="62" width="120" height="22" rx="4" fill="#fef3c7" stroke="#d97706"/>
+    <text x="113" y="77" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700" text-anchor="middle" fill="#92400e">w_reg = W[n, k]</text>
+
+    <text x="113" y="102" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.1" font-weight="600" text-anchor="middle" fill="#1d4ed8">a_out &lt;= a_in</text>
+    <text x="113" y="118" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.0" font-weight="600" text-anchor="middle" fill="#0f766e">p_out &lt;= p_in + a_in·w</text>
+    <text x="113" y="131" font-size="8.2" text-anchor="middle" fill="#64748b">(1-cycle registered hop)</text>
+
+    <!-- a_in / a_out arrows -->
+    <line x1="8" y1="96" x2="40" y2="96" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arr-blue)"/>
+    <text x="6" y="88" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.2" fill="#1d4ed8">X[t,k]</text>
+    <line x1="183" y1="96" x2="217" y2="96" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arr-blue)"/>
+    <text x="188" y="88" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.2" fill="#1d4ed8">a_out</text>
+
+    <!-- p_out arrow bottom -->
+    <line x1="113" y1="137" x2="113" y2="162" stroke="#0d9488" stroke-width="1.5" marker-end="url(#arr-teal)"/>
+    <text x="120" y="156" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.8" fill="#0f766e">p_out (down)</text>
+    <text x="113" y="177" font-size="8.8" text-anchor="middle" fill="#475569">int8 × int8 + int32 → int32</text>
+  </g>
+
+  <!-- ==================== BOTTOM: OUTPUT DESKEW (REVERSE TRIANGLE) ==================== -->
+  <!-- Left Output Deskew & Dot Product Explanation Box -->
+  <g transform="translate(18, 456)">
+    <rect x="0" y="0" width="328" height="98" rx="7" fill="#f0fdfa" stroke="#5eead4" stroke-width="1.3"/>
+    <text x="12" y="18" font-size="10.4" font-weight="700" fill="#115e59">Dot Product &amp; Output Deskew (reverse-triangular FFs)</text>
+    <text x="12" y="34" font-size="9.3" fill="#92400e" font-weight="600">Col 0 (amber) dots X[t, :] with weight row W[0, :]:</text>
+    <text x="12" y="49" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.9" fill="#0f766e">Y[t, n] = X[t, :] · W[n, :] = Σ_k X[t, k]·W[n, k]</text>
+    <text x="12" y="66" font-size="9.3" fill="#134e4a">Col n finishes at t + N + n (col 0 waits +3, col 3 waits 0).</text>
+    <text x="12" y="82" font-size="9.3" font-weight="700" fill="#0f766e">All 4 columns emerge aligned on beat t + 2N − 1 = t + 7.</text>
+  </g>
+  <!-- Pointer arrow from amber Col 0 band to explanation? Keep clean without crossing lines -->
+
+  <!-- Col 0 deskew: 3 vertical FFs (+3 cyc) -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle">
+    <line x1="405" y1="432" x2="405" y2="453" stroke="#0d9488" stroke-width="1.5" marker-end="url(#arr-teal)"/>
+    <rect x="383" y="456" width="44" height="20" rx="3" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+    <text x="405" y="469" font-size="8.5" font-weight="700" fill="#334155">FF 1</text>
+    <line x1="405" y1="476" x2="405" y2="487" stroke="#0d9488" stroke-width="1.3" marker-end="url(#arr-teal)"/>
+    <rect x="383" y="490" width="44" height="20" rx="3" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+    <text x="405" y="503" font-size="8.5" font-weight="700" fill="#334155">FF 2</text>
+    <line x1="405" y1="510" x2="405" y2="521" stroke="#0d9488" stroke-width="1.3" marker-end="url(#arr-teal)"/>
+    <rect x="383" y="524" width="44" height="20" rx="3" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+    <text x="405" y="537" font-size="8.5" font-weight="700" fill="#334155">FF 3</text>
+    <line x1="405" y1="544" x2="405" y2="562" stroke="#0d9488" stroke-width="1.5" marker-end="url(#arr-teal)"/>
+    <text x="448" y="503" font-size="8.5" font-weight="700" fill="#0f766e">+3 cyc</text>
+
+    <!-- Col 1 deskew: 2 vertical FFs (+2 cyc) -->
+    <line x1="517" y1="432" x2="517" y2="469" stroke="#0d9488" stroke-width="1.5" marker-end="url(#arr-teal)"/>
+    <rect x="495" y="472" width="44" height="20" rx="3" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+    <text x="517" y="485" font-size="8.5" font-weight="700" fill="#334155">FF 1</text>
+    <line x1="517" y1="492" x2="517" y2="505" stroke="#0d9488" stroke-width="1.3" marker-end="url(#arr-teal)"/>
+    <rect x="495" y="508" width="44" height="20" rx="3" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+    <text x="517" y="521" font-size="8.5" font-weight="700" fill="#334155">FF 2</text>
+    <line x1="517" y1="528" x2="517" y2="562" stroke="#0d9488" stroke-width="1.5" marker-end="url(#arr-teal)"/>
+    <text x="560" y="503" font-size="8.5" font-weight="700" fill="#0f766e">+2 cyc</text>
+
+    <!-- Col 2 deskew: 1 vertical FF (+1 cyc) -->
+    <line x1="629" y1="432" x2="629" y2="487" stroke="#0d9488" stroke-width="1.5" marker-end="url(#arr-teal)"/>
+    <rect x="607" y="490" width="44" height="20" rx="3" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+    <text x="629" y="503" font-size="8.5" font-weight="700" fill="#334155">FF 1</text>
+    <line x1="629" y1="510" x2="629" y2="562" stroke="#0d9488" stroke-width="1.5" marker-end="url(#arr-teal)"/>
+    <text x="672" y="503" font-size="8.5" font-weight="700" fill="#0f766e">+1 cyc</text>
+
+    <!-- Col 3 deskew: 0 FFs (direct wire) -->
+    <line x1="741" y1="432" x2="741" y2="562" stroke="#0d9488" stroke-width="1.5" marker-end="url(#arr-teal)"/>
+    <rect x="717" y="490" width="48" height="20" rx="9" fill="#ffffff" stroke="#5eead4"/>
+    <text x="741" y="503" font-size="8.5" font-weight="700" fill="#0f766e">0 cyc</text>
+  </g>
+
+  <!-- ==================== ALIGNED OUTPUT ROW Y[t, 0..3] ==================== -->
+  <rect x="354" y="565" width="438" height="44" rx="7" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.5"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" text-anchor="middle">
+    <rect x="364" y="574" width="82" height="26" rx="4" fill="#0d9488"/>
+    <text x="405" y="590" fill="#ffffff">Y[t, 0]</text>
+    <rect x="476" y="574" width="82" height="26" rx="4" fill="#0d9488"/>
+    <text x="517" y="590" fill="#ffffff">Y[t, 1]</text>
+    <rect x="588" y="574" width="82" height="26" rx="4" fill="#0d9488"/>
+    <text x="629" y="590" fill="#ffffff">Y[t, 2]</text>
+    <rect x="700" y="574" width="82" height="26" rx="4" fill="#0d9488"/>
+    <text x="741" y="590" fill="#ffffff">Y[t, 3]</text>
+  </g>
+
+  <!-- Right callout for Output Row -->
+  <line x1="792" y1="587" x2="812" y2="587" stroke="#0d9488" stroke-width="1.6" marker-end="url(#arr-teal)"/>
+  <g transform="translate(816, 562)">
+    <rect x="0" y="0" width="226" height="50" rx="7" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.3"/>
+    <text x="10" y="18" font-size="10.4" font-weight="700" fill="#115e59">Output Row t = Y[t, 0..3]</text>
+    <text x="10" y="33" font-size="9.2" fill="#134e4a">All 4 int32 dot products emerge aligned</text>
+    <text x="10" y="45" font-size="9.2" fill="#134e4a">under 1 out_valid on cycle t + 7.</text>
+  </g>
+
+  <!-- ==================== FOOTER LEGEND ==================== -->
+  <rect x="18" y="622" width="1024" height="44" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="30" y="640" font-size="10.7" fill="#334155"><tspan font-weight="700" fill="#92400e">Weight row W[n, :]</tspan><tspan dx="4">lives vertically down PE col n (PE[k, n] stores W[n, k]) and accumulates</tspan><tspan font-weight="700" fill="#0f766e" dx="4">Y[t, n] = X[t, :] · W[n, :]</tspan><tspan dx="4">top → bottom.</tspan></text>
+  <text x="30" y="656" font-size="10.7" fill="#334155"><tspan font-weight="700" fill="#1d4ed8">Activation row X[t, :]</tspan><tspan dx="4">enters in_a[0..3] in parallel on beat t; element X[t, k] flows right across PE row k, reused by all 4 output neurons.</tspan></text>
+</svg>

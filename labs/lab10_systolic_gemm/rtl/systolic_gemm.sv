@@ -1,36 +1,45 @@
 // Lab 10: N x N Weight-Stationary Systolic GEMM Array (TPU-style, for prefill & batched decode).
 //
-// Computes Y[t, c] = sum_{r=0}^{N-1} X[t, r] * W[r, c]  for a stream of T activation vectors X[t].
+// Computes Y[t, n] = sum_{k=0}^{N-1} X[t, k] * W[n, k]  (Y = X @ W^T, matching PyTorch nn.Linear
+// and Labs 3-9's y = W x convention: each row W[n, :] is output neuron n's weight vector).
+//
+//   Physical mapping onto the N x N PE grid (row k = input channel, col n = output neuron):
+//     * PE column n holds weight row W[n, 0..N-1] vertically (PE[k][n].w_reg = W[n, k]),
+//       accumulating Y[t, n] top -> bottom along vertical FPGA DSP cascade columns.
+//     * PE row k streams activation element X[t, k] left -> right across all N output neurons.
 //
 //   1. Weight load phase (N cycles with load_w = 1, in_valid = 0):
-//      Feed W row by row from bottom to top on w_in (cycle 0: W[N-1,:], ..., cycle N-1: W[0,:]).
-//      Weights shift vertically top -> bottom into PE[r][c].w_reg with zero broadcast fan-out.
+//      Feed W column by column from k = N-1 down to 0 (= rows of W^T bottom-to-top) on w_in:
+//      cycle 0: W[:, N-1], ..., cycle N-1: W[:, 0].
+//      Weights shift vertically top -> bottom into PE[k][n].w_reg = W[n, k] with zero broadcast.
 //
 //   2. Compute phase (load_w = 0, valid/ready streaming):
 //      Present one full input vector X[t, 0..N-1] per beat on in_a.
-//      * Triangular input skew registers delay row r by r cycles so X[t, r] meets the matching
-//        partial sum at PE[r][c] on cycle (t + r + c).
-//      * Triangular output deskew registers delay column c by (N - 1 - c) cycles so all N
+//      * Triangular input skew registers delay row k by k cycles so X[t, k] meets the matching
+//        partial sum at PE[k][n] on cycle (t + k + n).
+//      * Triangular output deskew registers delay column n by (N - 1 - n) cycles so all N
 //        outputs Y[t, 0..N-1] emerge aligned on the same cycle.
 //      * Latency: 2*N - 1 cycles. Steady-state throughput: 1 vector/cycle = N*N MACs/cycle.
 //      * Backpressure: global stall (advance = !(out_valid && !out_ready)), matching Labs 2-3.
 module systolic_gemm #(
-    parameter int N     = 4,                    // array dimension: N x N PEs (N^2 MACs/cycle)
-    parameter int ACC_W = 32                    // output accumulator bit width
+    parameter int N       = 4,                  // array dimension: N x N PEs (N^2 MACs/cycle)
+    parameter int W_BITS  = 8,                  // weight bit width: 4 (W4A8) or 8 (W8A8)
+    parameter int ACC_W   = 32,                 // output partial-sum bit width
+    parameter bit USE_DSP = 1'b0                // 0: LUT+CARRY8 PEs, 1: 1 DSP48E2/PE
 ) (
     input  logic                  clk,
     input  logic                  rst,
-    // weight shift-load interface (bottom row W[N-1,:] first, top row W[0,:] last)
+    // weight shift-load interface (feeds W[:, k] = row k of W^T, from k = N-1 down to 0)
     input  logic                  load_w,
-    input  logic [8*N-1:0]        w_in,         // col c = w_in[8*c +: 8], signed int8
+    input  logic [W_BITS*N-1:0]   w_in,         // col n = w_in[W_BITS*n +: W_BITS] = W[n, k]
     // activation input stream: one K=N token vector per beat
     input  logic                  in_valid,
     output logic                  in_ready,
-    input  logic [8*N-1:0]        in_a,         // row r = in_a[8*r +: 8], signed int8
-    // output stream: one M=N result vector per beat (aligned across all N columns)
+    input  logic [8*N-1:0]        in_a,         // row k = in_a[8*k +: 8] = X[t, k], signed int8
+    // output stream: one N_out=N result vector per beat (aligned across all N columns)
     output logic                  out_valid,
     input  logic                  out_ready,
-    output logic [ACC_W*N-1:0]    out_y         // col c = out_y[ACC_W*c +: ACC_W], signed int32
+    output logic [ACC_W*N-1:0]    out_y         // col n = out_y[ACC_W*n +: ACC_W] = Y[t, n]
 );
     localparam int LAT = 2 * N - 1;             // total pipeline latency in cycles
 
@@ -66,19 +75,23 @@ module systolic_gemm #(
     //   w_grid[r][c] : weight shifting into PE[r][c] from the top   (r = 0..N)
     logic signed [7:0]         a_grid [N][N+1];
     logic signed [ACC_W-1:0]   p_grid [N+1][N];
-    logic signed [7:0]         w_grid [N+1][N];
+    logic signed [W_BITS-1:0]  w_grid [N+1][N];
 
     for (genvar r = 0; r < N; r++) begin : g_left_edge
         assign a_grid[r][0] = a_skew[r];
     end
     for (genvar c = 0; c < N; c++) begin : g_top_edge
         assign p_grid[0][c] = '0;
-        assign w_grid[0][c] = $signed(w_in[8*c +: 8]);
+        assign w_grid[0][c] = $signed(w_in[W_BITS*c +: W_BITS]);
     end
 
     for (genvar r = 0; r < N; r++) begin : g_row
         for (genvar c = 0; c < N; c++) begin : g_col
-            pe_ws #(.ACC_W(ACC_W)) u_pe (
+            pe_ws #(
+                .W_BITS  (W_BITS),
+                .ACC_W   (ACC_W),
+                .USE_DSP (USE_DSP)
+            ) u_pe (
                 .clk    (clk),
                 .rst    (rst),
                 .load_w (load_w),
