@@ -128,7 +128,8 @@ into 0 or 1.
 7. [docs/05-hbm.md](docs/05-hbm.md): accessing HBM from an FPGA (U55C / AWS F2 and Alveo V80)
 8. [docs/06-fpga-timing.md](docs/06-fpga-timing.md): static timing analysis, Fmax ceilings, OOC vs. silicon, and clock domains
 9. [docs/07-aws-f2.md](docs/07-aws-f2.md): AWS EC2 F2 shell architecture, AFIs, control vs. DMA data plane, and cloud vs. local FPGAs (before Lab 8)
-10. [docs/99-next-steps.md](docs/99-next-steps.md) & [PLAN-npu-roadmap.md](PLAN-npu-roadmap.md): post-course skills and the Lab 11–13 NPU architecture plan
+10. [docs/08-systolic-arrays.md](docs/08-systolic-arrays.md): systolic array & MXU architecture (WS/OS/IS dataflows, square vs. rectangular sizing, double-buffering, W4A8/W8A8, FPGA physical timing) — alongside Labs 10 and 10b
+11. [docs/99-next-steps.md](docs/99-next-steps.md) & [PLAN-npu-roadmap.md](PLAN-npu-roadmap.md): post-course skills and the Lab 11–13 NPU architecture plan
 
 Playbooks & findings:
 - Playbooks: [setup AMD tools](docs/PLAYBOOK-setup-amd-tools.md) · [AWS setup](docs/PLAYBOOK-aws-setup.md) · [buying hardware](docs/PLAYBOOK-buying-hardware.md)
@@ -148,6 +149,7 @@ Playbooks & findings:
 | [8](labs/lab8_aws_f2/README.md) | AWS F2 HBM2 streaming + host XDMA, 128→512b bridge | AWS HDK `cl_dram_hbm_dma`, `xdma_shell`, AFI, runtime | 4 h + build waits |
 | [9](labs/lab9_hbm_gemv/README.md) | dense 512b packing (`4.125 b/w`), `8×16` BRAM row bank, 4-PC HBM2 (`52.2 GB/s` U50 / `56.0 GB/s` F2) | reusable 512b AXI4 DMA, 1-to-1 `HBM[0..4]` U50 & 5-PC F2 link | 3 h |
 | [10](labs/lab10_systolic_gemm/README.md) | build-time $N \times N$ W4A8 systolic GEMM kernel (`URAM288` + HBM2, LUT vs. `DSP48E2`, `322 MHz` U50) | `package_xo` parameter baking, SLR1 placement, boundary pipelining, thermal soak | 3 h |
+| [10b](labs/lab10b_mxu/README.md) | double-buffered `w_shadow` MXU, column-skewed `load_w`, `PIPE_CTRL`, runtime `W8A8` (`358 MHz`, `625 GOPS` U50) | wave-pipelined swap, 2-level control fanout tree, mixed-precision `DSP48E2` | 3 h |
 
 ## Layout
 

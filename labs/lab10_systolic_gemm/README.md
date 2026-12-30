@@ -3,7 +3,9 @@
 **Goal:** build a parameterized $N \times N$ **weight-stationary systolic array** (the core
 architecture behind Google TPUs and compute-bound FPGA matrix engines), contrast it with Lab 3/9's
 adder-tree GEMV engines, and wrap it into a build-time-parameterized **W4A8 Alveo U50 HBM + SRAM
-GEMM kernel** (`N ∈ {4, 8, 16, 32, 64}`, `USE_DSP ∈ {0, 1}`).
+GEMM kernel** (`N ∈ {4, 8, 16, 32, 64}`, `USE_DSP ∈ {0, 1}`). For the full architectural theory
+(WS/OS/IS dataflows, square vs. rectangular $R \times C$ sizing, double-buffering cadence, and FPGA
+timing closure), read [docs/08-systolic-arrays.md](../../docs/08-systolic-arrays.md).
 
 ## Overall design
 

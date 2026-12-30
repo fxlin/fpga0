@@ -4,7 +4,8 @@
 (`322 MHz`, `321 GOPS` on Alveo U50) into a production-grade **MXU** (*Matrix Multiply Unit*, the
 core 2D systolic block of our [NPU roadmap](../../PLAN-npu-roadmap.md)) achieving **`358 MHz`**,
 **`624.9 GOPS` W4A8** (`2.81×` speedup at `T = 64`), and runtime **`W8A8` Attention**
-(**`602.2 GOPS`**) with **`0` extra PE DSPs** and `<1%` of U50 LUTs.
+(**`602.2 GOPS`**) with **`0` extra PE DSPs** and `<1%` of U50 LUTs. Architectural deep dive:
+[docs/08-systolic-arrays.md](../../docs/08-systolic-arrays.md).
 
 ## What changed from Lab 10
 
@@ -12,32 +13,20 @@ Lab 10's `322 MHz` `USE_DSP=1` kernel left two bottlenecks on the table — plus
 capability — documented in
 [docs/FINDINGS-2026-12-29-u50-systolic-gemm.md](../../docs/FINDINGS-2026-12-29-u50-systolic-gemm.md):
 
-1. **Single-buffered tile bubble (`T + 3N + 5 = T + 101` cycles/tile):** draining the wavefront and
-   shifting `N` new weight rows stalled compute for `101` cycles per tile, capping `T = 64` at
-   `38.8%` PE utilization (`222.5 GOPS`).
-2. **High-fanout clock-enable net (`fo = 13,893`):** a single `~sys_load_w_q` `LUT1` drove
-   `DSP48E2.CEA1` across all `1,024` PEs (`2.791 ns` wire delay = `96.1%` of the `322 MHz` path).
+1. **Single-buffered weight-tile bubble (`T + 3N + 5 = T + 101` cycles/tile):** draining the wavefront
+   and shifting `N` new weight rows stalled compute for `101` cycles per weight tile, capping
+   `T = 64` at `38.8%` PE utilization (`222.5 GOPS`).
+2. **High-fanout clock-enable net (`fo = 13,893`):** unlike `ap_clk` (which rides a dedicated,
+   low-skew global clock tree), a clock-enable (`CE`) is an ordinary logic signal over general
+   programmable routing. In Lab 10, a single combinational `LUT1` inverter (`~sys_load_w_q`, which
+   blocked Vivado's automatic flip-flop replication) drove `DSP48E2.CEA1` and PE registers across
+   all `1,024` PEs — incurring `2.791 ns` of wire delay (`96.1%` of the `322 MHz` critical path).
 3. **W4A8-only weights:** Transformer linear layers use `W4A8`, but Attention (`Q @ K^T` and
    `P @ V`) multiplies two `int8` activation matrices (`W8A8`, `scale = 1`).
 
 Lab 10b resolves all three in one pass while keeping Lab 10's `INFO` register (`0x6C`) untouched:
 
-```text
-  Host (XRT / s_axi_control, ap_ctrl_hs; INFO @ 0x6C, CAP @ 0x70 [bit0=DBUF, bit1=W8])
-
-  m_axi_io (512b, HBM[1]) ─► [LOAD_ACT] ─► act_sram (SRAM_DEPTH × 8N b, URAM288)
-                          ◄─ [STORE_OUT] ◄─ out_sram (SRAM_DEPTH × 48N b, URAM288)
-                                               ▲       │
-                                               │ 3-stg │ (4-entry tile_q decouples
-                                               │  RMW  ▼  top-edge launch from drain)
-                                            [N × DSP48E2 scale multipliers: psum_24b × m_16b]
-                                               ▲
-                                               │ out_y (24N b/cyc)
-  act_sram ──(in_a + in_swap)──► systolic_gemm (N × N PEs, DOUBLE_BUF_W=1, PIPE_CTRL=1)
-                                               ▲
-                                               │ col-skewed (load_w, w_in) -> w_shadow
-  m_axi_w (512b, HBM[0]) ─► axi_rd_dma_512 ─► background Weight Prefetcher + W4/W8 gearbox
-```
+![Lab 10b Double-Buffered W4A8/W8A8 MXU Architecture](mxu_arch.svg)
 
 ### 1. Wave-pipelined `w_shadow` double-buffering (`DOUBLE_BUF_W = 1`)
 
@@ -74,6 +63,14 @@ Lab 10b resolves all three in one pass while keeping Lab 10's `INFO` register (`
   with [`common/quant.py`](../../common/quant.py)); `op_flags[3] = 1` runs unscaled `W8A8` (`8.0
   b/w`, `scale = 1`) for Attention `Q @ K^T` and `P @ V`. Read-only `CAP` @ `0x70` advertises
   `bit0 = DOUBLE_BUF_W`, `bit1 = SUPPORT_W8`.
+- **Why keep `W4A8` at 1 MAC/`DSP48E2` (same peak GOPS as `W8A8`)?** Each `pe_ws` currently maps
+  one MAC per `DSP48E2` (2× `DSP48E2` packing is deferred to Lab 13), so compute-bound prefill
+  (`T ≥ 64`) hits the same `733.2 GOPS` ceiling in both modes (`611–625` vs. `602 GOPS` measured).
+  `W4A8` still cuts HBM2 weight footprint and memory-bound decode bandwidth in half (`4.125` vs.
+  `8.0 b/w` — fitting `7B–8B` models into U50's 8 GiB HBM2 instead of `~3B–4B`), preserves
+  bit-exact continuity with Labs 3–10, and unlocks `2×` TOPS once 2× DSP packing is added in
+  Lab 13. For prefill-only workloads on small models (`≤ 3B`), `W8A8` alone delivers the same
+  compute throughput with simpler quantization.
 
 ## Code map
 
@@ -87,6 +84,7 @@ Lab 10b resolves all three in one pass while keeping Lab 10's `INFO` register (`
 | [`tb/tb_systolic_kernel.sv`](tb/tb_systolic_kernel.sv) | Self-checking kernel TB verifying `CAP`, `T = 1` corner, double-buffered fast-path, and `W8A8` mode |
 | [`tb/tb_systolic.sv`](tb/tb_systolic.sv), [`test_mxu.py`](test_mxu.py) | Standalone tile-engine SV TB and cocotb runner (`pytest labs/lab10b_mxu`) |
 | [`u50/build_u50_xclbin.sh`](u50/build_u50_xclbin.sh), [`u50/bench_u50.py`](u50/bench_u50.py) | Alveo U50 `.xclbin` builder (default `USE_DSP=1`, `FREQ=400`) and `pyxrt` W4A8 / `--w8` benchmark |
+| [`mxu_arch.svg`](mxu_arch.svg) | Lab 10b kernel architecture diagram (HBM2, URAM scratchpads, double-buffered MXU, scale/RMW) |
 
 ---
 

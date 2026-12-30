@@ -71,7 +71,8 @@ Labs 0–10 already proved every matrix and memory building block on physical ha
 
 ### Phase 0 · MXU High-Utilization Upgrade *([Lab 10b](labs/lab10b_mxu/README.md) — Done, verified on U50 silicon)*
 
-Completed and benchmarked on Alveo U50 ([docs/FINDINGS-2026-12-29-u50-systolic-gemm.md](docs/FINDINGS-2026-12-29-u50-systolic-gemm.md#6-lab-10b-silicon-run-double-buffered-w_shadow--pipe_ctrl--runtime-w8a8-358-mhz-6249-gops)):
+Completed and benchmarked on Alveo U50 ([docs/FINDINGS-2026-12-29-u50-systolic-gemm.md](docs/FINDINGS-2026-12-29-u50-systolic-gemm.md#6-lab-10b-silicon-run-double-buffered-w_shadow--pipe_ctrl--runtime-w8a8-358-mhz-6249-gops);
+architectural guide in [docs/08-systolic-arrays.md](docs/08-systolic-arrays.md)):
 
 1. **2-level replicated control tree (`PIPE_CTRL=1`):** broke the `322 MHz` `fo = 13,893` `CEA1`
    net → achieved **`358 MHz`** (`733.2 GOPS` peak at `N = 32`).

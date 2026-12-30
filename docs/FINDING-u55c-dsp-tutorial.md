@@ -66,6 +66,32 @@ $$P = P + (D \pm A) \times B + C$$
 
 On both U55C and V80, DSP slices are stacked in tall vertical columns with dedicated silicon wires connecting each slice directly to its neighbor (`ACIN→ACOUT`, `BCIN→BCOUT`, `PCIN→PCOUT`). Passing inputs or partial sums vertically bypasses general FPGA routing—letting **systolic arrays** achieve high clock speeds (400–600+ MHz locally, ~250–350+ MHz system-wide).
 
+### Internal Pipeline and Double-Buffered Shadow Registers
+
+Every `DSP48E2` and `DSP58` slice embeds configurable pipeline registers directly inside the hard math block—not in external fabric flip-flops:
+
+| Stage | Registers | Clock enables | Role in a systolic PE |
+|---|---|---|---|
+| **Port `A` input** | `A1 → A2` (`AREG = 0\|1\|2`, `ACASCREG = 0\|1\|2`) | `CEA1`, `CEA2` | Input staging or vertical `ACIN→ACOUT` shift chain |
+| **Port `B` input** | `B1 → B2` (`BREG = 0\|1\|2`, `BCASCREG = 0\|1\|2`) | `CEB1`, `CEB2` | **Double-buffered weight shadow (`B1`) + active weight (`B2`)** |
+| **Pre-adder** | `DREG`, `ADREG` (`0\|1`) | `CED`, `CEAD` | Pipelines $D \pm A$ (used in 2× INT8 packing) |
+| **Multiplier** | `MREG` (`0\|1`) | `CEM` | Splits multiplier (`~0.5 ns`) from ALU (`~0.6 ns`) for `450–500+ MHz` |
+| **Port `C` / Output `P`** | `CREG`, `PREG` (`0\|1`) | `CEC`, `CEP` | Registers `p_out` feeding `PCOUT → PCIN` to the PE below |
+
+**Why `B1 → B2` + `BCASCREG = 1` is a free double-buffer for weight-stationary MXUs:** `B1` and `B2` have independent clock enables (`CEB1`, `CEB2`), and setting `BCASCREG = 1` with `BREG = 2` taps `BCOUT` from **`B1`** while **`B2`** feeds the multiplier:
+
+```text
+  B / BCIN (from PE above)
+     │
+     ▼
+  [ B1 (w_shadow) ] ──(CEB1 = load_w)──► BCOUT (to PE below, BCASCREG = 1)
+         │
+         ▼ (CEB2 = comp_en && swap_in)
+  [ B2 (w_reg)    ] ───────────────────► Multiplier (zero combinational mux)
+```
+
+In [Lab 10b](../labs/lab10b_mxu/rtl/pe_ws.sv), `w_shadow` shifts the next weight tile top → bottom without disturbing the active multiplier, and `w_reg` latches `w_shadow` on a single clock edge—allowing Vivado to absorb the PE weight registers inside the `DSP48E2` silicon instead of burning `16k` fabric flip-flops across `1,024` PEs. (See [08-systolic-arrays.md](08-systolic-arrays.md) for the full wave-pipelined swap protocol.)
+
 ---
 
 ## 3. The Bit-Width Puzzle: Why 27 Bits, and What Happens with INT8?
