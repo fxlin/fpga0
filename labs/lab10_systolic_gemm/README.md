@@ -277,7 +277,8 @@ On-board bit-exact benchmarks (`u50/bench_u50.py`, `G = 128`, `4.125 b/w`, 0 mis
   to `22.8%` at `T = 32` (`150.3 GOPS`) to **`48.6%`** at `T = 128` (**`320.6 GOPS`**) — all
   while consuming under **`1.40 GB/s`** of HBM2 weight bandwidth (`<10%` of 1 PC). Adding
   double-buffered `w_shadow` registers is the direct next step to approach the `659.5 GOPS` peak
-  at small `T`.
+  at small `T` — implemented in **[Lab 10b (`labs/lab10b_mxu`)](../lab10b_mxu/README.md)**
+  (`358 MHz`, `624.9 GOPS` W4A8 / `602.2 GOPS` W8A8 on U50).
 
 ### Post-route OOC implementation (Vivado 2025.2, Alveo U50 `xcu50-fsvh2104-2-e`, `akita-fpga-va`, 2026-12-29)
 

@@ -190,11 +190,63 @@ DSP ceiling.
 
 ---
 
-## 6. Summary of Next Optimization Levers
+## 6. Lab 10b Silicon Run: Double-Buffered `w_shadow` + `PIPE_CTRL` + Runtime `W8A8` (`358 MHz`, `624.9 GOPS`)
 
-| Optimization | Effort | Expected impact (`N = 32` on U50) |
+Rolling out **Lab 10b** ([`labs/lab10b_mxu`](../labs/lab10b_mxu/README.md):
+[`pe_ws.sv`](../labs/lab10b_mxu/rtl/pe_ws.sv),
+[`systolic_gemm.sv`](../labs/lab10b_mxu/rtl/systolic_gemm.sv), and
+[`systolic_gemm_core.sv`](../labs/lab10b_mxu/rtl/systolic_gemm_core.sv)) tackled all three
+Phase-0 MXU items in one pass:
+
+1. **Replicated 2-level control tree (`PIPE_CTRL=1`):** fans out `rst`, `comp_en`, and `load_w`
+   through `(* dont_touch = "true" *)` cluster + per-column leaf registers (max `16` PEs/leaf FF),
+   eliminating the `322 MHz` `fo = 13,893` `CEA1` bottleneck completely.
+2. **Wave-pipelined weight double-buffering (`DOUBLE_BUF_W=1`):** each PE holds a background
+   `w_shadow` shift register loaded concurrently with compute, plus a zero-mux diagonal pre-swap
+   pulse (`if (comp_en && swap_in) w_reg <= w_shadow`, asserted on token `T - 1` of the outgoing
+   tile so `w_reg` feeds `DSP48E2` with zero combinational mux). Skewing `(load_w, w_in[c])` by `c`
+   cycles along the top edge matches the diagonal `r + c` swap wave, keeping `swap_cooldown = N + 1`
+   safe for every `(r, c)` and dropping minimum tile cadence from `T + 3N + 5` (`T + 101`) to
+   `max(T, 2N + 2)` (`max(T, 66)` at `N = 32` → `95.4%` PE utilization in simulation at `T = 64`).
+3. **Runtime `W4A8` / `W8A8` mode (`op_flags[3]`, `SUPPORT_W8 = USE_DSP`, `CAP` @ `0x70`):**
+   widens `w_reg`/`w_shadow` to `8` bits inside the existing `27×18` `DSP48E2` array (**0 extra PE
+   DSPs**), bypassing group-scale beats (`scale = 1`) for Attention `Q @ K^T` and `P @ V`.
+
+Linked on `akita-fpga-va` with `N=32 SRAM_DEPTH=4096 USE_DSP=1 FREQ=400 JOBS=32` (`92m12s`), Vitis
+auto-scaled `DATA_CLK` cleanly to **`358 MHz`** (`733.2 GOPS` peak; `WNS = −0.289 ns` @ `2.500 ns`,
+`WHS = +0.009 ns`, `WPWS = 0.000 ns`, 0 hold/PW violations) for **`+2,958` LUTs (`0.96%` total)**,
+**`+5,486` FFs (`1.13%`)**, **`+1` `DSP48E2` (`1,061`)**, and **`0` extra URAMs (`26`)**:
+
+| Metric / Shape `(T × K × N_out)` | Mode | Lab 10 (`322 MHz`, single-buf) | **Lab 10b (`358 MHz`, double-buf)** | Speedup (`0x2`) |
+|---|---|---:|---:|---:|
+| **Achieved kernel / HBM clock** | — | `322 / 450 MHz` | **`358 / 450 MHz`** | **+11.2%** |
+| **Peak compute (`N = 32`, `1,024` PEs)** | — | `659.5 GOPS` | **`733.2 GOPS`** | **+11.2%** |
+| **Kernel LUT / FF / `DSP48E2` / `URAM288`** | — | `5,380` / `14,255` / `1,060` / `26` | **`8,338` / `19,741` / `1,061` / `26`** | `+0.34%` LUT |
+| **`16 × 8,192 × 8,192` (`0x7` / `0x2`)** | W4A8 | `24.64` / `24.94 ms` (`87.1` / `86.1 GOPS`) | **`12.68` / `12.55 ms` (`169.4` / `171.1 GOPS`)** | **1.99×** |
+| **`32 × 4,096 × 4,096` (`0x7` / `0x2`)** | W4A8 | `7.28` / `7.14 ms` (`147.5` / `150.3 GOPS`) | **`3.43` / `3.32 ms` (`313.0` / `323.0 GOPS`)** | **2.15×** |
+| **`64 × 2,048 × 2,048` (`0x7` / `0x2`)** | W4A8 | `2.55` / `2.41 ms` (`210.4` / `222.5 GOPS`) | **`1.01` / `0.859 ms` (`530.8` / `624.9 GOPS`)** | **2.81×** |
+| **`128 × 1,024 × 1,024` (`0x7` / `0x2`)** | W4A8 | `0.986` / `0.837 ms` (`272.2` / `320.6 GOPS`) | **`0.571` / `0.439 ms` (`469.7` / `610.8 GOPS`)** | **1.91×** |
+| **`64 × 128 × 128` (`0x7` / `0x2`)** | **W8A8** | N/A | **`0.058` / `0.049 ms` (`36.4` / `42.8 GOPS`)** | New (XRT-bound) |
+| **`64 × 1,024 × 1,024` (`0x7` / `0x2`)** | **W8A8** | N/A | **`0.326` / `0.258 ms` (`412.2` / `520.8 GOPS`)** | New (`4.07 GB/s`) |
+| **`128 × 1,024 × 1,024` (`0x7` / `0x2`)** | **W8A8** | N/A | **`0.578` / `0.446 ms` (`464.5` / `602.2 GOPS`)** | New (`2.35 GB/s`) |
+
+All 7 W4A8 and W8A8 shapes verified with **0 mismatches** in both end-to-end (`0x7`) and split
+SRAM (`0x1 → 0x2 → 0x4`) modes (`66 °C` FPGA, `61 °C` HBM2, `17.1 W` board). At `64 × 2,048 ×
+2,048`, wall-clock SRAM compute reaches **`624.9 GOPS` (`85.2%` of the `733.2 GOPS` theoretical
+peak including XRT dispatch overhead)** at only `2.52 GB/s` HBM2 bandwidth.
+
+**New `358 MHz` critical path (systolic array itself is no longer limiting):** `num_tokens_q[3] →
+6 LUTs → st_entry_lo_q[310]/CE` (`2.581 ns` data path inside the `tile_q` control latch, not the
+`DSP48E2` grid). Pipelining the `st_last_tok` comparator would push past `380–400 MHz`, though the
+next major system gain is moving to Lab 11's VPU and Lab 12's sequencer to remove the `~50 µs`
+per-op XRT dispatch floor.
+
+---
+
+## 7. Summary of Next Optimization Levers
+
+| Optimization | Status | Measured / expected impact (`N = 32` on U50) |
 |---|---|---|
-| ~~Add `act_sram` `OREG` + register `sys_w_in` + `out_sram` `OREG`/`S3`~~ | **Done** | **Measured `225 → 322 MHz` (`1.35–1.38×` speedup, `320.6 GOPS` @ `T=128`)** |
-| Replicate `!sys_load_w_q` per column (`32` FFs, breaks `fo=13,893` `CEA1` net) | ~10 lines RTL | Pushes `USE_DSP=1` from `322 MHz → 380–400+ MHz` (`778–819 GOPS` peak) |
-| Double-buffered `w_shadow` in `pe_ws` + wave-pipelined tile switch | ~60 lines RTL | Eliminates `3N + 5` drain/reload bubble → **`2–4×`** speedup at `T = 16..64` |
-| Scale `N = 32 → N = 64` (`USE_DSP=1`, split across SLR0+SLR1) | build-time `N=64` | **`4×`** peak compute (`4,096` PEs = `2.64 TOPS` @ 322 MHz) |
+| ~~Add `act_sram` `OREG` + register `sys_w_in` + `out_sram` `OREG`/`S3`~~ | **Done** | **Measured `225 → 322 MHz` (`1.35–1.38×`, `320.6 GOPS` @ `T=128`)** |
+| ~~Lab 10b: `PIPE_CTRL` + double-buffered `w_shadow` + runtime `W8A8`~~ | **Done** | **Measured `322 → 358 MHz`, `624.9 GOPS` W4A8 (`2.81×` @ `T=64`) & `602.2 GOPS` W8A8 (`0.96%` LUT)** |
+| Scale `N = 32 → N = 64` (`USE_DSP=1`, split across SLR0+SLR1) | Future (Lab 13) | **`4×`** peak compute (`4,096` PEs = `~2.5–2.9 TOPS`) |
