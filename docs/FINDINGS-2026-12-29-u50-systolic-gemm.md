@@ -165,6 +165,13 @@ DSPs, and 0 extra URAMs**:
 | **`128 × 1,024 × 1,024` (`0x7` / `0x2`)** | `1.31` / `1.13 ms` (`205.6` / `236.8 GOPS`) | **`0.986` / `0.837 ms` (`272.2` / `320.6 GOPS`)** | **1.35×** |
 | **Board power / `Vccint` / FPGA °C** | `17.58 W` / `6.71 W` / `65 °C` | `17.04 W` / `5.94 W` / `68 °C` | 0 mismatches |
 
+**5-minute thermal soak (`322 MHz`, `T = 128, K = 1024, N_out = 1024`, pure SRAM `0x2` via
+`u50/bench_u50.py --soak-secs 300`):** `359,052` consecutive calls (`96.38 TOPs`) averaged
+**`321.3 GOPS`** (`314–328 GOPS`, zero throttling) with **`0` post-soak mismatches**. FPGA rose
+`71 → 74 °C` (`+3 °C`, `14 °C` below AMD's `88 °C` warning limit), HBM2 `66 → 69 °C`, PCB
+`59/56 → 61/57 °C`, and board power `17.8 W` idle → **`19.4–19.6 W`** active (`+1.8 W` dynamic
+delta).
+
 **New `322 MHz` critical path (old `URAM288 → DSP48E2` path eliminated completely):**
 
 ```text

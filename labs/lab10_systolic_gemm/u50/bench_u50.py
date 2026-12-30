@@ -13,6 +13,8 @@ Verifies bit-exactness against common/quant.py gemv_w4a8_golden and benchmarks b
 from __future__ import annotations
 
 import argparse
+import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -53,6 +55,12 @@ def main() -> None:
     ap.add_argument("--N_out", type=int, default=4096, help="output features (multiple of N)")
     ap.add_argument("--G", type=int, default=128, help="W4A8 group size (multiple of N)")
     ap.add_argument("--iters", type=int, default=20)
+    ap.add_argument("--soak-secs", type=float, default=0.0,
+                    help="if > 0, run continuous pure-SRAM compute (0x2) for this many seconds with live thermal/power monitoring")
+    ap.add_argument("--sample-secs", type=float, default=15.0,
+                    help="print thermal/power sample every N seconds during --soak-secs")
+    ap.add_argument("--max-temp", type=int, default=88,
+                    help="abort soak if FPGA or HBM temp reaches this Celsius threshold (U50 warning=88C)")
     args = ap.parse_args()
 
     N = args.N
@@ -140,6 +148,77 @@ def main() -> None:
           f"(W read {w_mb:.2f} MB @ {(len(w_raw) / 1e9) / dt_all:.2f} GB/s)")
     print(f"SRAM compute(0x2): {dt_comp * 1e3:7.3f} ms  -> {(ops / 1e9) / dt_comp:6.1f} GOPS  "
           f"(W read {w_mb:.2f} MB @ {(len(w_raw) / 1e9) / dt_comp:.2f} GB/s)")
+
+    if args.soak_secs > 0:
+        mon_cmd = str(Path.home() / "u50mon.sh")
+        def sample_sensors() -> tuple[str, int, int]:
+            try:
+                out = subprocess.check_output([mon_cmd, "--once"], text=True).strip()
+                m_f = re.search(r"fpga=(\d+)C", out)
+                m_h = re.search(r"hbm=(\d+)C", out)
+                return out, (int(m_f.group(1)) if m_f else 0), (int(m_h.group(1)) if m_h else 0)
+            except Exception as e:
+                return f"sensor_err={e}", 0, 0
+
+        print(f"\n=== Thermal soak ({args.soak_secs:.0f}s, pure SRAM compute 0x2, abort >= {args.max_temp}C) ===",
+              flush=True)
+        launch(OP_LOAD_ACT)
+        s0, fpga0, hbm0 = sample_sensors()
+        print(f"t=  0.0s  calls=     0  gops=  0.0  {s0}", flush=True)
+        max_fpga, max_hbm = fpga0, hbm0
+        t_start = time.perf_counter()
+        t_last_print = t_start
+        t_last_check = t_start
+        calls = 0
+        win_calls = 0
+        aborted = False
+
+        while True:
+            now = time.perf_counter()
+            if now - t_start >= args.soak_secs:
+                break
+            launch(OP_COMPUTE)
+            calls += 1
+            win_calls += 1
+            now = time.perf_counter()
+            if now - t_last_check >= 5.0:
+                t_last_check = now
+                line, tf, th = sample_sensors()
+                max_fpga = max(max_fpga, tf)
+                max_hbm = max(max_hbm, th)
+                if tf >= args.max_temp or th >= args.max_temp:
+                    print(f"ABORT at t={now - t_start:5.1f}s (temp limit {args.max_temp}C hit): {line}",
+                          flush=True)
+                    aborted = True
+                    break
+                if now - t_last_print >= args.sample_secs:
+                    dt_win = now - t_last_print
+                    gops_win = (win_calls * ops / 1e9) / dt_win
+                    print(f"t={now - t_start:5.1f}s  calls={calls:6d}  gops={gops_win:5.1f}  {line}",
+                          flush=True)
+                    t_last_print = now
+                    win_calls = 0
+
+        t_end = time.perf_counter()
+        line_end, tf, th = sample_sensors()
+        max_fpga = max(max_fpga, tf)
+        max_hbm = max(max_hbm, th)
+        elapsed = t_end - t_start
+        avg_gops = (calls * ops / 1e9) / elapsed if elapsed > 0 else 0.0
+        print(f"t={elapsed:5.1f}s  calls={calls:6d}  avg_gops={avg_gops:5.1f}  {line_end}", flush=True)
+
+        # Post-soak bit-exact check
+        bo_y.write(bytes(y_buf_bytes), 0)
+        bo_y.sync(pyxrt.xclBOSyncDirection.XCL_BO_SYNC_BO_TO_DEVICE, y_buf_bytes, 0)
+        launch(OP_STORE_OUT)
+        bo_y.sync(pyxrt.xclBOSyncDirection.XCL_BO_SYNC_BO_FROM_DEVICE, y_buf_bytes, 0)
+        Y_post = unpack_out_tile_major(bo_y.read(y_buf_bytes, 0), args.T, args.N_out, N)
+        post_err = int(np.count_nonzero(Y_post != Y_gold))
+        print(f"Soak summary: elapsed={elapsed:.1f}s calls={calls} avg={avg_gops:.1f} GOPS "
+              f"max_fpga={max_fpga}C max_hbm={max_hbm}C post_soak_mismatches={post_err} "
+              f"aborted={aborted}", flush=True)
+        if post_err:
+            sys.exit(1)
 
 
 if __name__ == "__main__":
