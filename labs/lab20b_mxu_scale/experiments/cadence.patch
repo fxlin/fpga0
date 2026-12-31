@@ -1,0 +1,47 @@
+--- a/pack_gemm.py
++++ b/pack_gemm.py
+@@ -188,6 +188,9 @@
+             128, 1, 0,
+         ))
+ 
++    cases.extend((f"sweep{t}",t,512,1024,128,1,0) for t in (16,32,34,36,48,64,66,67,68,72))
++    cases.extend((f"scale{g}",66,512,1024,g,1,0) for g in (32,64,256))
++    cases.extend((f"wide{t}",t,512,512,32,1,1) for t in (32,68))
+     w_all: list[bytes] = []
+     act_all: list[bytes] = []
+     exp_all: list[int] = []
+--- a/tb/tb_systolic_kernel.sv
++++ b/tb/tb_systolic_kernel.sv
+@@ -162,10 +162,15 @@
+     int          w_q_head = 0, w_q_tail = 0, w_q_cnt = 0;
+     int          w_r_beat = 0;
+     int          sim_cyc  = 0;
++    int gap, remaining;
++    initial begin
++        if (!$value$plusargs("gap=%d", gap)) gap = 0;
++    end
+ 
+     always_ff @(posedge clk) begin
+         if (!rst_n) begin
+             sim_cyc   <= 0;
++            remaining <= 0;
+             w_q_head  <= 0;
+             w_q_tail  <= 0;
+             w_q_cnt   <= 0;
+@@ -198,9 +203,16 @@
+                     int idx;
+                     idx = int'((w_q_addr[w_q_head] - W_BASE) >> 6) + w_r_beat + 1;
+                     w_r_beat <= w_r_beat + 1;
++                    if (gap > 0) begin
++                        remaining <= gap;
++                        w_rvalid <= 0;
++                    end
+                     w_rdata  <= (idx < W_MEM_BEATS) ? w_mem[idx] : 512'hDEAD_BEEF;
+                     w_rlast  <= ((w_r_beat + 1) == int'(w_q_len[w_q_head]));
+                 end
++            end else if (remaining > 0) begin
++                remaining <= remaining - 1;
++                w_rvalid <= (remaining == 1);
+             end else if (!w_rvalid && (w_q_cnt > 0) && (sim_cyc >= w_q_rdy[w_q_head])) begin
+                 int idx;
+                 idx = int'((w_q_addr[w_q_head] - W_BASE) >> 6);

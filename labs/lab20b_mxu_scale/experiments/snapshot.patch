@@ -1,0 +1,84 @@
+--- a/rtl/pe_ws.sv
++++ b/rtl/pe_ws.sv
+@@ -12,6 +12,7 @@
+ //      zero per-PE correction logic (a single +P[17] sign-borrow fix runs at the column bottom).
+ //      Runtime W8A8 mode (mode_w8=1) seamlessly maps w_shadow[7:0] onto port A for 1x W8A8.
+ module pe_ws #(
++    parameter bit SNAPSHOT = 0,
+     parameter int W_BITS       = 8,         // shift-chain width: 4 (W4 only) or 8 (W8 or 2xW4)
+     parameter int ACC_W        = 36,        // vertical psum width (36b for PACK_W2, 24/32b else)
+     parameter bit USE_DSP      = 1'b1,      // 0: LUT+CARRY8 MACs, 1: 1 DSP48E2 per PE
+@@ -25,6 +26,7 @@
+     input  logic                      load_w,   // 1: shift weights top -> bottom (w_shadow if DBUF)
+     input  logic                      comp_en,  // 1: advance datapath
+     input  logic                      mode_w8,  // static per-run: 0=W4A8 (2x if PACK_W2), 1=W8A8
++    input  logic                      capture,
+     input  logic                      swap_in,  // DBUF: latch active weight <= w_shadow at posedge
+     output logic                      swap_out, // DBUF: horizontal hop aligned with a_out
+     input  logic signed [W_BITS-1:0]  w_in,
+@@ -45,6 +47,16 @@
+     if (DOUBLE_BUF_W) begin : g_dbuf
+         logic signed [W_BITS-1:0] w_shadow;
+         assign w_out = w_shadow;
++        logic signed [W_BITS-1:0] held;
++        // Copy once per column on row zero's swap. Later rows consume
++        // this snapshot diagonally while w_shadow shifts the next tile.
++        if (SNAPSHOT) begin : g_snapshot
++            always_ff @(posedge clk)
++                if (capture) held <= w_shadow;
++        end else begin : g_bypass
++            wire _unused_capture = &{1'b0, capture};
++            assign held = w_shadow;
++        end
+ 
+         always_ff @(posedge clk) begin
+             if (rst) begin
+@@ -55,8 +67,8 @@
+         end
+ 
+         if (PACK_W2) begin : g_pack_swap
+-            wire [3:0] sh_lo = w_shadow[3:0];
+-            wire [3:0] sh_hi = w_shadow[7:4];
++            wire [3:0] sh_lo = held[3:0];
++            wire [3:0] sh_hi = held[7:4];
+             wire signed [4:0] sh_hi_ext = {sh_hi[3], sh_hi};
+             wire signed [4:0] sh_hi_adj = sh_hi_ext - {4'd0, sh_lo[3]};
+ 
+@@ -80,7 +92,7 @@
+                     w_reg    <= '0;
+                     swap_out <= 1'b0;
+                 end else if (comp_en) begin
+-                    if (swap_in) w_reg <= w_shadow;
++                    if (swap_in) w_reg <= held;
+                     swap_out <= swap_in;
+                 end
+             end
+--- a/rtl/systolic_gemm.sv
++++ b/rtl/systolic_gemm.sv
+@@ -243,6 +243,7 @@
+     for (genvar r = 0; r < N; r++) begin : g_row
+         for (genvar c = 0; c < N; c++) begin : g_col
+             pe_ws #(
++                .SNAPSHOT     (r != 0),
+                 .W_BITS       (W_BITS),
+                 .ACC_W        (PE_ACC_W),
+                 .USE_DSP      (USE_DSP),
+@@ -256,6 +257,7 @@
+                 .load_w  (load_w_eff[r / ROWS_PER_RGRP][c]),
+                 .comp_en (comp_en_eff[r / ROWS_PER_RGRP][c]),
+                 .mode_w8 (mode_w8_eff[r / ROWS_PER_RGRP][c]),
++                .capture (swap_grid[0][c]),
+                 .swap_in (swap_grid[r][c]),
+                 .swap_out(swap_grid[r][c+1]),
+                 .w_in    (w_grid[r][c]),
+--- a/rtl/systolic_gemm_core.sv
++++ b/rtl/systolic_gemm_core.sv
+@@ -795,7 +795,7 @@
+             w_sub_idx      <= '0;
+         end else if (state == S_COMPUTE) begin
+             if (swap_req) begin
+-                swap_cooldown <= 8'(N + 1);
++                swap_cooldown <= 8'd1;
+             end else if (swap_cooldown != 8'd0) begin
+                 swap_cooldown <= swap_cooldown - 8'd1;
+             end
