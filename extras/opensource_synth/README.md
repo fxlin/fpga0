@@ -1,7 +1,7 @@
 # Extra · Open-source synthesis and place & route (Yosys + nextpnr)
 
 *This was Lab 6 in the first, open-source-only version of the course. The main course now does
-this in Vivado ([Lab 5](../../labs/lab5_timing/README.md)). It's kept because it runs on any
+this in Vivado ([Lab 5](../../labs/lab05_timing/README.md)). It's kept because it runs on any
 laptop with `pip install`, and its ECP5 numbers are the reference quoted in Lab 6.*
 
 **Goal:** stop treating the RTL as a program and see it as a circuit. How many DSPs and LUTs

@@ -190,12 +190,12 @@ DSP ceiling.
 
 ---
 
-## 6. Lab 10b Silicon Run: Double-Buffered `w_shadow` + `PIPE_CTRL` + Runtime `W8A8` (`358 MHz`, `624.9 GOPS`)
+## 6. Lab 20 Silicon Run: Double-Buffered `w_shadow` + `PIPE_CTRL` + Runtime `W8A8` (`358 MHz`, `624.9 GOPS`)
 
-Rolling out **Lab 10b** ([`labs/lab10b_mxu`](../labs/lab10b_mxu/README.md):
-[`pe_ws.sv`](../labs/lab10b_mxu/rtl/pe_ws.sv),
-[`systolic_gemm.sv`](../labs/lab10b_mxu/rtl/systolic_gemm.sv), and
-[`systolic_gemm_core.sv`](../labs/lab10b_mxu/rtl/systolic_gemm_core.sv)) tackled all three
+Rolling out **Lab 20** ([`labs/lab20_mxu`](../labs/lab20_mxu/README.md):
+[`pe_ws.sv`](../labs/lab20_mxu/rtl/pe_ws.sv),
+[`systolic_gemm.sv`](../labs/lab20_mxu/rtl/systolic_gemm.sv), and
+[`systolic_gemm_core.sv`](../labs/lab20_mxu/rtl/systolic_gemm_core.sv)) tackled all three
 Phase-0 MXU items in one pass:
 
 1. **Replicated 2-level control tree (`PIPE_CTRL=1`):** fans out `rst`, `comp_en`, and `load_w`
@@ -217,7 +217,7 @@ auto-scaled `DATA_CLK` cleanly to **`358 MHz`** (`733.2 GOPS` peak; `WNS = −0.
 `WHS = +0.009 ns`, `WPWS = 0.000 ns`, 0 hold/PW violations) for **`+2,958` LUTs (`0.96%` total)**,
 **`+5,486` FFs (`1.13%`)**, **`+1` `DSP48E2` (`1,061`)**, and **`0` extra URAMs (`26`)**:
 
-| Metric / Shape `(T × K × N_out)` | Mode | Lab 10 (`322 MHz`, single-buf) | **Lab 10b (`358 MHz`, double-buf)** | Speedup (`0x2`) |
+| Metric / Shape `(T × K × N_out)` | Mode | Lab 10 (`322 MHz`, single-buf) | **Lab 20 (`358 MHz`, double-buf)** | Speedup (`0x2`) |
 |---|---|---:|---:|---:|
 | **Achieved kernel / HBM clock** | — | `322 / 450 MHz` | **`358 / 450 MHz`** | **+11.2%** |
 | **Peak compute (`N = 32`, `1,024` PEs)** | — | `659.5 GOPS` | **`733.2 GOPS`** | **+11.2%** |
@@ -238,7 +238,7 @@ peak including XRT dispatch overhead)** at only `2.52 GB/s` HBM2 bandwidth.
 **New `358 MHz` critical path (systolic array itself is no longer limiting):** `num_tokens_q[3] →
 6 LUTs → st_entry_lo_q[310]/CE` (`2.581 ns` data path inside the `tile_q` control latch, not the
 `DSP48E2` grid). Pipelining the `st_last_tok` comparator would push past `380–400 MHz`, though the
-next major system gain is moving to Lab 11's VPU and Lab 12's sequencer to remove the `~50 µs`
+next major system gain is moving to Lab 21's VPU and Lab 22's sequencer to remove the `~50 µs`
 per-op XRT dispatch floor.
 
 ---
@@ -248,5 +248,5 @@ per-op XRT dispatch floor.
 | Optimization | Status | Measured / expected impact (`N = 32` on U50) |
 |---|---|---|
 | ~~Add `act_sram` `OREG` + register `sys_w_in` + `out_sram` `OREG`/`S3`~~ | **Done** | **Measured `225 → 322 MHz` (`1.35–1.38×`, `320.6 GOPS` @ `T=128`)** |
-| ~~Lab 10b: `PIPE_CTRL` + double-buffered `w_shadow` + runtime `W8A8`~~ | **Done** | **Measured `322 → 358 MHz`, `624.9 GOPS` W4A8 (`2.81×` @ `T=64`) & `602.2 GOPS` W8A8 (`0.96%` LUT)** |
-| Scale `N = 32 → N = 64` (`USE_DSP=1`, split across SLR0+SLR1) | Future (Lab 13) | **`4×`** peak compute (`4,096` PEs = `~2.5–2.9 TOPS`) |
+| ~~Lab 20: `PIPE_CTRL` + double-buffered `w_shadow` + runtime `W8A8`~~ | **Done** | **Measured `322 → 358 MHz`, `624.9 GOPS` W4A8 (`2.81×` @ `T=64`) & `602.2 GOPS` W8A8 (`0.96%` LUT)** |
+| Scale `N = 32 → N = 64` (`USE_DSP=1`, split across SLR0+SLR1) | Future (Lab 23) | **`4×`** peak compute (`4,096` PEs = `~2.5–2.9 TOPS`) |

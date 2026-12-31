@@ -12,8 +12,8 @@ Architectural extensions, production FPGA skills, hardware options, and referenc
 3. **Always-on-chip decode (Lab 5 / Lab 8).** Keep activations, requantization, SiLU (Lab 4), and
    attention on chip, driven by a small on-chip command list so only one token ID crosses PCIe per
    decode step.
-4. **Scale the systolic MXU (Labs 10–10b → Lab 13).** Starting from Lab 10b's double-buffered
-   `W4A8`/`W8A8` MXU ([`labs/lab10b_mxu`](../labs/lab10b_mxu/README.md), design guide in
+4. **Scale the systolic MXU (Labs 10, 20 → Lab 23).** Starting from Lab 20's double-buffered
+   `W4A8`/`W8A8` MXU ([`labs/lab20_mxu`](../labs/lab20_mxu/README.md), design guide in
    [08-systolic-arrays.md](08-systolic-arrays.md)), scale to `N = 64` across SLR0+SLR1 or add
    `DSP48E2` 2× INT8 packing ([FINDING-u55c-dsp-tutorial.md](FINDING-u55c-dsp-tutorial.md)) and
    `MREG = 1` pipelining for `2.5–3+ TOPS`.

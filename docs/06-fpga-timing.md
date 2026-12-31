@@ -1,6 +1,6 @@
 # 06 · FPGA timing closure: static timing analysis, Fmax, and clock domains
 
-Read alongside Lab 5 ([labs/lab5_timing/README.md](../labs/lab5_timing/README.md)).
+Read alongside Lab 5 ([labs/lab05_timing/README.md](../labs/lab05_timing/README.md)).
 Builds on [00-fpga-concepts.md](00-fpga-concepts.md).
 
 Simulation verifies that RTL computes the right bits on every clock cycle; **timing closure**
@@ -76,7 +76,7 @@ Even when RTL has almost no combinational logic, three physical ceilings bound a
 
 1. **Minimum register-to-register floor.** Every synchronous path pays `T_clk_to_q + T_lut +
    T_route + T_setup + T_uncertainty`. Lab 0's 8-bit counter (6 LUT, 8 FF;
-   [lab0_counter](../labs/lab0_counter/README.md)) reports `WNS = +3.380 ns` at a 4.0 ns target on
+   [lab00_counter](../labs/lab00_counter/README.md)) reports `WNS = +3.380 ns` at a 4.0 ns target on
    a Kintex UltraScale+ KU5P — a `0.62 ns` path floor.
 2. **Hard silicon ceilings (`WPWS`).** A `0.62 ns` path does not run at `1 / 0.62 ns ≈ 1.6 GHz`.
    Before setup fails, `WPWS` enforces fixed datasheet limits on AMD UltraScale+ (`-2` speed

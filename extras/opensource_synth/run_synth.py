@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build"
 YOSYS = os.getenv("YOSYS", "yowasp-yosys")
 NEXTPNR = os.getenv("NEXTPNR_ECP5", "yowasp-nextpnr-ecp5")
-ENGINE = "../../labs/lab3_gemv/rtl/gemv_w4a8.sv"   # paths relative to HERE
+ENGINE = "../../labs/lab03_gemv/rtl/gemv_w4a8.sv"   # paths relative to HERE
 
 
 def sh(cmd: list[str], log: Path) -> None:

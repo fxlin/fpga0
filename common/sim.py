@@ -1,6 +1,6 @@
 """Tiny wrapper around cocotb's Python runner so every lab is run the same way:
 
-    python labs/lab1_mac/test_mac.py          # build + simulate one lab
+    python labs/lab01_mac/test_mac.py          # build + simulate one lab
     pytest labs/                              # run every lab
 
 Set SIM=icarus to use Icarus Verilog instead of Verilator, WAVES=1 to dump an FST waveform.

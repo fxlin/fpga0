@@ -129,7 +129,7 @@ def test_driver_runner():
     from compile_model import compile_model
     compile_model()
     run(lab_dir=HERE, toplevel="llm_accel_axil",
-        sources=["../../labs/lab3_gemv/rtl/gemv_w4a8.sv", "rtl/llm_accel_axil.sv"],
+        sources=["../../labs/lab03_gemv/rtl/gemv_w4a8.sv", "rtl/llm_accel_axil.sv"],
         test_module="test_driver")
 
 

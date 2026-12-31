@@ -15,7 +15,7 @@ USE_DSP=${USE_DSP:-0}
 N="$N" SRAM_DEPTH="$SRAM_DEPTH" python3 pack_gemm.py
 
 SRCS=(
-  ../lab9_hbm_gemv/rtl/axi_rd_dma_512.sv
+  ../lab09_hbm_gemv/rtl/axi_rd_dma_512.sv
   rtl/pe_ws.sv
   rtl/systolic_gemm.sv
   rtl/systolic_gemm_core.sv

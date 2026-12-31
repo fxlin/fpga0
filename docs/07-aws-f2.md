@@ -1,6 +1,6 @@
 # 07 · AWS EC2 F2 basics: shell architecture, AFIs, and cloud vs. local FPGAs
 
-Read before [Lab 8](../labs/lab8_aws_f2/README.md). Builds on [04-axi.md](04-axi.md),
+Read before [Lab 8](../labs/lab08_aws_f2/README.md). Builds on [04-axi.md](04-axi.md),
 [05-hbm.md](05-hbm.md), and [06-fpga-timing.md](06-fpga-timing.md). For step-by-step account, IAM,
 quota, and instance setup, see [PLAYBOOK-aws-setup.md](PLAYBOOK-aws-setup.md).
 

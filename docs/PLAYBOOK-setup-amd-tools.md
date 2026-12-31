@@ -72,7 +72,7 @@ source /tools/Xilinx/2025.2/Vitis/settings64.sh
 vivado -version          # Vivado v2025.2 ...
 which xvlog xelab xsim   # the simulator, used by run_sim.sh
 v++ --version            # used by run_hls.sh
-cd labs/lab0_counter && ./run_sim.sh && ./run_impl.sh
+cd labs/lab00_counter && ./run_sim.sh && ./run_impl.sh
 ```
 
 ---
@@ -98,7 +98,7 @@ sudo apt-get update && sudo apt-get install -y python3-numpy python3-venv unzip
 git clone -b f2 https://github.com/aws/aws-fpga.git ~/aws-fpga   # AWS HDK/SDK (Lab 9)
 source ~/aws-fpga/hdk_setup.sh                                    # sets up Vivado for the HDK
 # copy this course over (scp/rsync), then:
-cd ~/fpga-llm-101/labs/lab0_counter && ./run_sim.sh
+cd ~/fpga-llm-101/labs/lab00_counter && ./run_sim.sh
 PART=xcvu47p-fsvh2892-2-e ./run_impl.sh                           # F2's actual FPGA (U55C twin)
 ```
 

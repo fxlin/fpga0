@@ -31,7 +31,7 @@ For raw logs, exact timestamps, and teardown checks see
 
 3. **Default to C++ Vitis HLS for compute kernels, and reuse our F2 shell wrapper.**
    Don't re-pay the ~1.2k-LOC F2 shell integration cost. Keep compute in portable C++ HLS and drop
-   new kernels straight into [`labs/lab8_aws_f2/`](../labs/lab8_aws_f2/README.md)
+   new kernels straight into [`labs/lab08_aws_f2/`](../labs/lab08_aws_f2/README.md)
    (`llm_hls_f2_wrapper.sv`, already fixed for `cl_axi_sc_2x2` `SUPPORTS_NARROW_BURST=0`). Reserve
    hand-written SystemVerilog for cycle-critical or custom streaming datapaths.
 
@@ -65,8 +65,8 @@ All four FPGA builds ran end-to-end on real silicon with **zero mismatches**:
 |---|---|---|---|---:|---|
 | **`cl_labs_0_4`** ([`extras/f2_labs_workbench/`](../extras/f2_labs_workbench/README.md)) | AWS `f2.6xlarge` (`us-west-2c`) | `small_shell`, OCL BAR0, BRAM ROM | `afi-099cc680d0e5d33d2` / `agfi-0b7f90b2ffb3eb6cd` | **6.386 s** | **ALL LABS 0/1/2/4 PASSED**, `clk_main_a0 = 250.00 MHz` |
 | **`cl_llm`** ([`extras/f2_axil_bram/`](../extras/f2_axil_bram/README.md)) | AWS `f2.6xlarge` (`us-west-2c`) | `small_shell`, OCL BAR0, on-chip BRAM | `afi-07660c25047c9812d` / `agfi-01fa4923685e667cd` | **6.405 s** | **603/603 GEMV, 0 mismatches**, wall `7.67 ms/tok` |
-| **`cl_llm_hbm`** ([`labs/lab8_aws_f2/`](../labs/lab8_aws_f2/README.md)) | AWS `f2.6xlarge` (`us-west-2b`) | `xdma_shell`, **16 GiB HBM2 + XDMA** (`0x1d0f:0xf001`) | `afi-0ca21aca75fb2f4b5` / `agfi-02a56e2a548e5a798` | **28.193 s** | **603/603 GEMV, 0 mismatches**, wall `2.156 ms/tok` pure |
-| **`u50_vitis_llm`** ([`labs/lab7_axi_kernel/u50/`](../labs/lab7_axi_kernel/u50/README.md)) | Local Alveo U50 (`akita-fpga-va`) | Vitis/XRT, **8 GiB HBM2 + XDMA** (`pyxrt`) | `gemv_w4a8_kernel.xclbin` (30 MiB) | — | **603/603 GEMV, 0 mismatches**, wall `1.689 ms/tok` pure |
+| **`cl_llm_hbm`** ([`labs/lab08_aws_f2/`](../labs/lab08_aws_f2/README.md)) | AWS `f2.6xlarge` (`us-west-2b`) | `xdma_shell`, **16 GiB HBM2 + XDMA** (`0x1d0f:0xf001`) | `afi-0ca21aca75fb2f4b5` / `agfi-02a56e2a548e5a798` | **28.193 s** | **603/603 GEMV, 0 mismatches**, wall `2.156 ms/tok` pure |
+| **`u50_vitis_llm`** ([`labs/lab07_axi_kernel/u50/`](../labs/lab07_axi_kernel/u50/README.md)) | Local Alveo U50 (`akita-fpga-va`) | Vitis/XRT, **8 GiB HBM2 + XDMA** (`pyxrt`) | `gemv_w4a8_kernel.xclbin` (30 MiB) | — | **603/603 GEMV, 0 mismatches**, wall `1.689 ms/tok` pure |
 
 Exact generated text on all three LLM hardware runs:
 `'ROMEO:\nWhy, then the pardon the strangled and the strains,\nAnd then'`

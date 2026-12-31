@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "labs" / "lab4_silu"))
+sys.path.insert(0, str(ROOT / "labs" / "lab04_silu"))
 from gen_silu_rom import silu_table  # noqa: E402
 
 # ---------------------------------------------------------------- register map

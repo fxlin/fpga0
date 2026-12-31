@@ -34,7 +34,7 @@ reboot** (not warm) of the host for the PCIe link to re-enumerate with the new d
 
 Host access: after `insmod xdma.ko` (AMD's XDMA driver), the register map from
 `llm_accel_axil.sv` sits at offset 0 of `/dev/xdma0_user`; `mmap` it and port
-`labs/lab8_aws_f2/host/f2_bar.py` to an xdma backend (poke = 32-bit store, peek = 32-bit
+`labs/lab08_aws_f2/host/f2_bar.py` to an xdma backend (poke = 32-bit store, peek = 32-bit
 load — exercise for when the card is on hand).
 
 Sources: [AMD, Vivado for Alveo](https://www.amd.com/en/products/accelerators/alveo/vivado-for-alveo.html);

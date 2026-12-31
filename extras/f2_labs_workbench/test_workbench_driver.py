@@ -91,7 +91,7 @@ async def run_workbench_driver(dut):
 def test_driver_runner():
     from common.sim import run
 
-    lab4 = ROOT / "labs" / "lab4_silu"
+    lab4 = ROOT / "labs" / "lab04_silu"
     sys.path.insert(0, str(lab4))
     from gen_silu_rom import write_hex
 
@@ -101,10 +101,10 @@ def test_driver_runner():
         lab_dir=HERE,
         toplevel="labs_workbench_axil",
         sources=[
-            "../../labs/lab0_counter/rtl/counter.sv",
-            "../../labs/lab1_mac/rtl/mac_int8.sv",
-            "../../labs/lab2_dot/rtl/dot_stream.sv",
-            "../../labs/lab4_silu/rtl/silu_lut.sv",
+            "../../labs/lab00_counter/rtl/counter.sv",
+            "../../labs/lab01_mac/rtl/mac_int8.sv",
+            "../../labs/lab02_dot/rtl/dot_stream.sv",
+            "../../labs/lab04_silu/rtl/silu_lut.sv",
             "rtl/labs_workbench_axil.sv",
         ],
         test_module="test_workbench_driver",

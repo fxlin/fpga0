@@ -1,7 +1,7 @@
 # 08 · Systolic arrays and MXU design on FPGAs
 
 Read alongside **Lab 10** ([`labs/lab10_systolic_gemm`](../labs/lab10_systolic_gemm/README.md)) and
-**Lab 10b** ([`labs/lab10b_mxu`](../labs/lab10b_mxu/README.md)). Builds on
+**Lab 20** ([`labs/lab20_mxu`](../labs/lab20_mxu/README.md)). Builds on
 [02-fpga-memory.md](02-fpga-memory.md), [03-llm-on-fpga-math.md](03-llm-on-fpga-math.md),
 [05-hbm.md](05-hbm.md), and [06-fpga-timing.md](06-fpga-timing.md).
 
@@ -35,7 +35,7 @@ Peak compute throughput (1 MAC = 2 ops: 1 multiply + 1 add):
 
 $$\text{GOPS}_{\text{peak}} = 2 \cdot R \cdot C \cdot f_{\text{clk}}$$
 
-At `32 × 32` (`1,024` PEs) and `358 MHz` (Lab 10b on Alveo U50), $\text{GOPS}_{\text{peak}} =
+At `32 × 32` (`1,024` PEs) and `358 MHz` (Lab 20 on Alveo U50), $\text{GOPS}_{\text{peak}} =
 2 \times 1{,}024 \times 0.358 = \mathbf{733.2\text{ GOPS}}$.
 
 ---
@@ -48,11 +48,11 @@ move across the grid:
 
 | Dataflow | Stays in PE | Moves horizontally | Moves vertically | Strengths | Weaknesses |
 |---|---|---|---|---|---|
-| **Weight-Stationary (WS)** *(TPU, Lab 10/10b)* | $W[n, k]$ | Activations $X[t, k]$ | Partial sums $Y[t, n]$ | Zero broadcast; vertical `psum` maps directly to FPGA `DSP48E2` hard cascade (`PCIN → PCOUT`); handles arbitrary $T$ seamlessly | Needs weight-load phase (solved by double-buffering); requires bottom-edge RMW accumulator when $K > R$ |
+| **Weight-Stationary (WS)** *(TPU, Lab 10/20b)* | $W[n, k]$ | Activations $X[t, k]$ | Partial sums $Y[t, n]$ | Zero broadcast; vertical `psum` maps directly to FPGA `DSP48E2` hard cascade (`PCIN → PCOUT`); handles arbitrary $T$ seamlessly | Needs weight-load phase (solved by double-buffering); requires bottom-edge RMW accumulator when $K > R$ |
 | **Output-Stationary (OS)** *(Gemmini default)* | Accumulator $Y[t, n]$ | Activations $X[t, k]$ | Weights $W[n, k]$ | Accumulator stays local (zero external partial-sum RMW across $K$); great for long $K$ and small $T$ | Each PE needs a wide `32–48`-bit local accumulator + drain path; breaks `DSP48E2` vertical `PCIN → PCOUT` cascade; `T < R` leaves rows idle |
 | **Input-Stationary (IS)** | Activations $X[t, k]$ | Weights $W[n, k]$ | Partial sums $Y[t, n]$ | Reuses activations across huge output channels ($N_{\text{out}} \gg T$) | Same reload overhead as WS, but $X$ is typically much smaller than $W$ in LLM inference |
 
-**Why Lab 10 / Lab 10b choose WS:**
+**Why Lab 10 / Lab 20 choose WS:**
 1. **Direct match to AMD `DSP48E2` silicon:** UltraScale+ DSP slices are arranged in tall vertical
    columns connected by dedicated hardwired `48`-bit `PCIN → PCOUT` cascade wires
    ([FINDING-u55c-dsp-tutorial.md](FINDING-u55c-dsp-tutorial.md)). Passing `p_in → p_out` top-to-bottom
@@ -90,7 +90,7 @@ An MXU does **not** have to be square. Any $R \times C$ grid works:
 - **Minimum total edge width:** for a fixed PE budget $A = R \cdot C$, total boundary ports $R + C$
   is minimized at $R = C$ (AM-GM inequality).
 - **Symmetric system integration:** when $R = C = N$, activation SRAM (`act_sram`), output SRAM
-  (`out_sram`), and downstream **VPU** (*Vector Processing Unit*, Lab 11) all share the same $N$-lane
+  (`out_sram`), and downstream **VPU** (*Vector Processing Unit*, Lab 21) all share the same $N$-lane
   width. Layer outputs and attention transposes ($Q K^T$, $P V$) feed back into the MXU without
   re-packing.
 
@@ -108,7 +108,7 @@ Comparing four `1,024`-PE shapes (`733.2 GOPS` peak @ `358 MHz`, W4A8 `G = 128`,
 | Shape ($R \times C$) | Edge sum ($R + C$) | Min cadence ($2R + 2$) | `act_sram` ($8R$ b) | `out_sram` ($48C$ b) | Scale DSPs ($C$) | Skew + deskew bits | RMWs per $G=128$ group | Sweet spot |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | **`16 × 64`** *(short & wide)* | `80` | **`34` cyc** | `128 b` | `3,072 b` | `64` | `49.3 kb` | `8` | Small $T$ (hits ~100% util at $T \ge 34$) |
-| **`32 × 32`** *(square, Lab 10b)* | **`64`** | `66` cyc | `256 b` | `1,536 b` | `32` | **`15.9 kb`** | `4` | Balanced prefill + symmetric SRAM/VPU |
+| **`32 × 32`** *(square, Lab 20)* | **`64`** | `66` cyc | `256 b` | `1,536 b` | `32` | **`15.9 kb`** | `4` | Balanced prefill + symmetric SRAM/VPU |
 | **`64 × 16`** *(tall & narrow)* | `80` | `130` cyc | `512 b` | `768 b` | `16` | `19.0 kb` | `2` | Large $T$; cheap bottom edge & low RMW |
 | **`128 × 8`** *(full-group column)* | `136` | `258` cyc | `1,024 b` | `384 b` | `8` | `66.4 kb` | **`1`** | Zero intra-group scale RMW; very large $T$ |
 
@@ -177,7 +177,7 @@ all $T \times N_{\text{out}}$ when chained to an on-chip VPU) and every token ve
 read sequentially from `act_sram` at 1 beat/cycle.
 
 **Why `W` is stored transposed in HBM:** `PE[r][c]` holds `W[c, r]`. Shifting weights top-to-bottom
-fills `r = R-1` first and `r = 0` last, so the offline packer ([`pack_gemm.py`](../labs/lab10b_mxu/pack_gemm.py))
+fills `r = R-1` first and `r = 0` last, so the offline packer ([`pack_gemm.py`](../labs/lab20_mxu/pack_gemm.py))
 stores each weight tile in column-major order of $W$ (rows of $W^T$ from `r = R-1` down to `0`).
 The hardware **DMA** (*Direct Memory Access*) reads one contiguous `512`-bit HBM burst with zero
 on-chip transpose buffer.
@@ -197,10 +197,10 @@ $$\text{cycles/tile}_{\text{single-buf}} = T + \underbrace{(R + C - 1)}_{\text{d
 At `N = 32` (`T + 101` cycles in Lab 10 pipelined), `T = 64` achieves only $64 / 165 = 38.8\%$ PE
 utilization (`222.5 GOPS` out of `659.5 GOPS` peak).
 
-### Wave-pipelined `w_shadow` double-buffering (Lab 10b)
+### Wave-pipelined `w_shadow` double-buffering (Lab 20)
 
 Adding a background shadow register `w_shadow` per PE removes the drain and shift stall with **zero
-combinational mux** on the MAC multiplier input ([`pe_ws.sv`](../labs/lab10b_mxu/rtl/pe_ws.sv)). On
+combinational mux** on the MAC multiplier input ([`pe_ws.sv`](../labs/lab20_mxu/rtl/pe_ws.sv)). On
 `USE_DSP = 1`, this matches `DSP48E2`'s built-in `B1 → B2` dual input registers and `BCIN → BCOUT`
 cascade directly inside the DSP silicon
 ([FINDING-u55c-dsp-tutorial.md](FINDING-u55c-dsp-tutorial.md#internal-pipeline-and-double-buffered-shadow-registers)):
@@ -233,7 +233,7 @@ XRT host dispatch, `95.4%` pure array utilization in simulation)**.
   Single-buffered (Lab 10, N=32, T=64): 165 cyc/tile (38.8% util)
   |── compute tile 0 (64) ──|── drain + shift tile 1 (101) ──|── compute tile 1 (64) ──|
 
-  Double-buffered + col-skewed load_w (Lab 10b, N=32, T=64): 66 cyc/tile (95.4% util)
+  Double-buffered + col-skewed load_w (Lab 20, N=32, T=64): 66 cyc/tile (95.4% util)
   compute: |── tile 0 (64) ──|··|── tile 1 (64) ──|··|── tile 2 (64) ──|   (·· = 2 cyc @ T=64; 0 @ T≥66)
   w_shadow:|  cool(33) | ld 1 (32) |  cool(33) | ld 2 (32) |  cool(33) |
                        ▲swap 0→1               ▲swap 1→2
@@ -251,13 +251,13 @@ $B_{\text{HBM}}$ is sustained HBM weight bandwidth in bytes/cycle (`1` U50/F2 **
 
 | Configuration (`358 MHz`, 1 HBM PC = `40.2 B/cyc`) | Shift cadence ($2R + 2$) | HBM fetch (W4A8) | HBM fetch (W8A8) | Bottleneck at `T = 64` | Bottleneck at `T = 1` (decode) |
 |---|---:|---:|---:|---|---|
-| **`32 × 32` (`1,024` PEs, Lab 10b)** | `66` cyc | `13.1` cyc | `25.5` cyc | Compute/cadence (`66` cyc) | Cadence (`1.5%` util) |
+| **`32 × 32` (`1,024` PEs, Lab 20)** | `66` cyc | `13.1` cyc | `25.5` cyc | Compute/cadence (`66` cyc) | Cadence (`1.5%` util) |
 | **`64 × 64` (`4,096` PEs)** | `130` cyc | `52.5` cyc | `101.8` cyc | Cadence (`130` cyc) | Cadence (`0.8%` util) |
 | **`128 × 128` (`16,384` PEs)** | `258` cyc | `210.1` cyc | **`407.4` cyc** | HBM-bound in W8A8 (needs 2–4 PCs) | HBM-bound |
 
 Two key takeaways:
 1. A single `512`-bit HBM PC (`14.4 GB/s`) easily feeds both `32 × 32` and `64 × 64` MXUs in W4A8
-   and W8A8 (Lab 10b draws only `2.52 GB/s` at `624.9 GOPS` W4A8). Multi-PC weight sharding only
+   and W8A8 (Lab 20 draws only `2.52 GB/s` at `624.9 GOPS` W4A8). Multi-PC weight sharding only
    becomes necessary beyond `N = 64` (or if `DSP48E2` 2× INT8 packing doubles MACs/DSP).
 2. At `T = 1`, even a double-buffered `32 × 32` MXU stalls `65` of every `66` cycles — which is why
    an LLM accelerator pairs a systolic MXU (prefill / batched decode) with a multi-PC GEMV path
@@ -295,7 +295,7 @@ independent of `ACC_W = 48`.
 Transformer linear layers use `W4A8` weights, but self-attention multiplies two `int8` activation
 matrices (`W8A8`, `scale = 1`). Because a `DSP48E2` multiplier is natively `27 × 18` bits, widening
 `w_reg` and `w_shadow` from `4` to `8` bits costs **0 extra PE DSPs** — only `4` extra flip-flops
-per PE and a mux in the weight gearbox (`op_flags[3]` in Lab 10b). Measured on Alveo U50:
+per PE and a mux in the weight gearbox (`op_flags[3]` in Lab 20). Measured on Alveo U50:
 **`602.2 GOPS`** `W8A8` (`128 × 1,024 × 1,024`, 0 mismatches) on the exact same `358 MHz` bitstream.
 
 ---
@@ -311,7 +311,7 @@ physical effects observed directly on Alveo U50
 Each `int4 × int8` PE can run in fabric **LUTs** (*Look-Up Tables*) + `CARRY8` chains or in a hard
 `DSP48E2` slice (`N = 32`, `1,024` PEs, Alveo U50):
 
-| Metric | `USE_DSP = 0` (`SLR1`, `225 MHz`) | `USE_DSP = 1` (`SLR0`, `225 MHz`) | Lab 10b `USE_DSP = 1` (`SLR0`, **`358 MHz`**) |
+| Metric | `USE_DSP = 0` (`SLR1`, `225 MHz`) | `USE_DSP = 1` (`SLR0`, `225 MHz`) | Lab 20 `USE_DSP = 1` (`SLR0`, **`358 MHz`**) |
 |---|---:|---:|---:|
 | **Kernel LUTs** (`%` of 871,680) | `56,004` (`6.43%`) | `5,413` (`0.62%`) | **`8,338` (`0.96%`)** |
 | **Kernel `CARRY8`** | `7,068` (`6.49%`) | `84` (`0.08%`) | **`98` (`0.09%`)** |
@@ -360,19 +360,19 @@ Vivado's automatic FF replication) drove `DSP48E2.CEA1` and PE registers across 
 // Bug: single inverted control net fans out to 1,024 DSP48E2.CEA1 pins (fo=13,893 -> 322 MHz cap)
 wire comp_en = !load_w;
 
-// Fix (Lab 10b PIPE_CTRL=1): 2-level registered tree, max 16 PEs per leaf FF (-> 358+ MHz)
+// Fix (Lab 20 PIPE_CTRL=1): 2-level registered tree, max 16 PEs per leaf FF (-> 358+ MHz)
 (* dont_touch = "true" *) logic [N_CLUST-1:0] comp_en_l1;
 (* dont_touch = "true" *) logic               comp_en_l2 [N_RGRP][N];
 ```
 
 Aligning edge data inputs (`in_a`, `w_in`, `in_valid`, `in_swap`) with the same 2-cycle control
 pipeline keeps timing bit-identical while cutting control fan-out by `~900×`. That single change,
-paired with `DOUBLE_BUF_W`, pushed Lab 10b to **`358 MHz` (`624.9 GOPS` W4A8, `602.2 GOPS` W8A8)**
+paired with `DOUBLE_BUF_W`, pushed Lab 20 to **`358 MHz` (`624.9 GOPS` W4A8, `602.2 GOPS` W8A8)**
 — shifting the critical path entirely out of the systolic array into the `tile_q` controller.
 
 ### 5. Pushing past `400 MHz` (`MREG` inside `pe_ws`)
 
-Lab 10b uses a 1-cycle `DSP48E2` MAC (`PREG` only, `MREG = 0`, `~1.4 ns` multiplier + ALU), which
+Lab 20 uses a 1-cycle `DSP48E2` MAC (`PREG` only, `MREG = 0`, `~1.4 ns` multiplier + ALU), which
 closes cleanly up to `~360–400 MHz` on `-2` UltraScale+. Reaching `450–500+ MHz` requires enabling
 the internal multiplier register (`MREG = 1`, 2-cycle MAC latency) and delaying `a_out` by 1 extra
 cycle so horizontal and vertical wavefronts stay synchronized.
@@ -385,10 +385,10 @@ An isolated MXU still pays `~50 µs` of host **XRT** dispatch overhead per proje
 10b's `64 × 128 × 128` attention test). Turning the MXU into a programmable LLM **NPU**
 ([PLAN-npu-roadmap.md](../PLAN-npu-roadmap.md)) adds three blocks around the same URAM scratchpads:
 
-1. **VPU (Lab 11):** $C$ parallel vector lanes reading `out_sram` (`int48`), performing dequantize,
+1. **VPU (Lab 21):** $C$ parallel vector lanes reading `out_sram` (`int48`), performing dequantize,
    `RMSNorm`, `SwiGLU` / `SiLU` (Lab 4), `RoPE`, residual add, `Softmax`, and dynamic `int8`
    requantization directly back into `act_sram` — eliminating host round-trips between layers.
-2. **Command Sequencer (Lab 12):** fetches `256`-bit descriptors (`DMA`, `GEMM`, `VPU`, `SYNC`) from
+2. **Command Sequencer (Lab 22):** fetches `256`-bit descriptors (`DMA`, `GEMM`, `VPU`, `SYNC`) from
    on-chip `cmd_sram` to execute an entire multi-layer Transformer from a single `ap_start`.
 3. **Overlap via `SYNC` barriers:** while the MXU computes projection $i$ out of `act_sram` slot A,
    the DMA engine prefetches weights/activations into slot B and the VPU drains slot C — keeping the

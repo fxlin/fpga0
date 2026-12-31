@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export PERIOD=${PERIOD:-4.0}
 N_LIST=${N_LIST:-"16 64 256"}
-GEMV=../../labs/lab3_gemv/rtl/gemv_w4a8.sv
+GEMV=../../labs/lab03_gemv/rtl/gemv_w4a8.sv
 mkdir -p build
 : > build/results.txt
 for n in $N_LIST; do

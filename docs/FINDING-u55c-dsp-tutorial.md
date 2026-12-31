@@ -90,7 +90,7 @@ Every `DSP48E2` and `DSP58` slice embeds configurable pipeline registers directl
   [ B2 (w_reg)    ] ───────────────────► Multiplier (zero combinational mux)
 ```
 
-In [Lab 10b](../labs/lab10b_mxu/rtl/pe_ws.sv), `w_shadow` shifts the next weight tile top → bottom without disturbing the active multiplier, and `w_reg` latches `w_shadow` on a single clock edge—allowing Vivado to absorb the PE weight registers inside the `DSP48E2` silicon instead of burning `16k` fabric flip-flops across `1,024` PEs. (See [08-systolic-arrays.md](08-systolic-arrays.md) for the full wave-pipelined swap protocol.)
+In [Lab 20](../labs/lab20_mxu/rtl/pe_ws.sv), `w_shadow` shifts the next weight tile top → bottom without disturbing the active multiplier, and `w_reg` latches `w_shadow` on a single clock edge—allowing Vivado to absorb the PE weight registers inside the `DSP48E2` silicon instead of burning `16k` fabric flip-flops across `1,024` PEs. (See [08-systolic-arrays.md](08-systolic-arrays.md) for the full wave-pipelined swap protocol.)
 
 ---
 

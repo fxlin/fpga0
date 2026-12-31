@@ -20,10 +20,10 @@ ROOT = WB.parent.parent
 LABS = ROOT / "labs"
 
 FILES = [
-    LABS / "lab0_counter" / "rtl" / "counter.sv",
-    LABS / "lab1_mac" / "rtl" / "mac_int8.sv",
-    LABS / "lab2_dot" / "rtl" / "dot_stream.sv",
-    LABS / "lab4_silu" / "rtl" / "silu_lut.sv",
+    LABS / "lab00_counter" / "rtl" / "counter.sv",
+    LABS / "lab01_mac" / "rtl" / "mac_int8.sv",
+    LABS / "lab02_dot" / "rtl" / "dot_stream.sv",
+    LABS / "lab04_silu" / "rtl" / "silu_lut.sv",
     WB / "rtl" / "labs_workbench_axil.sv",
     HERE / "cl_labs_0_4_hookup.svh",
 ]
@@ -63,7 +63,7 @@ def patch_top(top: Path) -> None:
 
 
 def ensure_rom() -> Path:
-    lab4 = LABS / "lab4_silu"
+    lab4 = LABS / "lab04_silu"
     rom = lab4 / "silu_rom.hex"
     if not rom.exists():
         subprocess.run([sys.executable, str(lab4 / "gen_silu_rom.py")], check=True)

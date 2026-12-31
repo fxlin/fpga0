@@ -11,7 +11,7 @@ set cfg_dsp    [expr {[llength $argv] > 5 ? [lindex $argv 5] : 0}]
 
 set kernel   systolic_gemm_kernel
 set lab_dir  "$repo_root/labs/lab10_systolic_gemm"
-set lab9_dir "$repo_root/labs/lab9_hbm_gemv"
+set lab9_dir "$repo_root/labs/lab09_hbm_gemv"
 set pkg_dir  "$work_dir/packaged"
 set tmp_proj "$work_dir/tmp_proj"
 set xo_out   "$work_dir/$kernel.xo"

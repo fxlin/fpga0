@@ -9,10 +9,10 @@ separate times.
 
 | Lab | Module (unmodified) | Instance(s) | What is tested on real F2 hardware |
 |---|---|---|---|
-| 0 | `labs/lab0_counter/rtl/counter.sv` | `WIDTH=32`, `WIDTH=8` | single-cycle step, free-run, 8-bit wrap counter, live `clk_main_a0` frequency measurement |
-| 1 | `labs/lab1_mac/rtl/mac_int8.sv` | `u_mac` | signed corner cases (`-128*-128`, `-7*13+5*-3`), `clear`, 128 randomized MACs |
-| 2 | `labs/lab2_dot/rtl/dot_stream.sv` | `P=8` | multi-beat streaming dot products + live `out_ready` backpressure stall/resume |
-| 4 | `labs/lab4_silu/rtl/silu_lut.sv` | `silu_lut` + `silu_bank` (`P=16`) | all 256 Q3.4→Q7.8 entries through both the single ROM and all 16 replicated lanes |
+| 0 | `labs/lab00_counter/rtl/counter.sv` | `WIDTH=32`, `WIDTH=8` | single-cycle step, free-run, 8-bit wrap counter, live `clk_main_a0` frequency measurement |
+| 1 | `labs/lab01_mac/rtl/mac_int8.sv` | `u_mac` | signed corner cases (`-128*-128`, `-7*13+5*-3`), `clear`, 128 randomized MACs |
+| 2 | `labs/lab02_dot/rtl/dot_stream.sv` | `P=8` | multi-beat streaming dot products + live `out_ready` backpressure stall/resume |
+| 4 | `labs/lab04_silu/rtl/silu_lut.sv` | `silu_lut` + `silu_bank` (`P=16`) | all 256 Q3.4→Q7.8 entries through both the single ROM and all 16 replicated lanes |
 
 ## Register map (byte offsets)
 

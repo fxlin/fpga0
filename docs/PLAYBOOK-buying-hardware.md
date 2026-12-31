@@ -188,7 +188,7 @@ the whole weight matrix, so tokens/s tracks the memory column, not the DSP colum
 **6.5× below an MI300X's 5.3 TB/s**. It is also only ~1.8× the VU47P's two HBM2 stacks
 (~460 GB/s). No FPGA in this table wins tokens/s at large batch. What they can win is batch-1
 latency, energy per token, and numerics no tensor core implements — which is precisely what
-[Lab 3](../labs/lab3_gemv/) builds.
+[Lab 3](../labs/lab03_gemv/) builds.
 
 **There is now a published datapoint for that argument.** [LUT-LLM](https://arxiv.org/html/2511.06174v1)
 (arXiv 2511.06174, Nov 2025) runs a Qwen3-1.7B variant on an Alveo V80, spending 32 HBM channels on

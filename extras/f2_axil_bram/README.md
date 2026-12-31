@@ -1,7 +1,7 @@
 # Archive · AWS F2 AXI4-Lite BRAM Baseline (`cl_llm`, BAR0-only)
 
 *(Archived experiment — not part of the main course track. Kept for reference only; the active
-AWS F2 deployment lab is [Lab 8](../../labs/lab8_aws_f2/README.md), which streams weights from
+AWS F2 deployment lab is [Lab 8](../../labs/lab08_aws_f2/README.md), which streams weights from
 16 GiB HBM2 and loads HBM2 over XDMA.)*
 
 **Goal:** put the W4A8 accelerator onto a real AMD Virtex UltraScale+ VU47P FPGA in an AWS
@@ -57,7 +57,7 @@ host bus or touch another tenant's resources — the shell is both a convenience
 isolation boundary.
 
 *(Note: AWS currently supports the Vitis flow on F2 for hardware emulation only, so real F2
-hardware uses this RTL HDK flow; see [Lab 8](../../labs/lab8_aws_f2/README.md)
+hardware uses this RTL HDK flow; see [Lab 8](../../labs/lab08_aws_f2/README.md)
 for wrapping Lab 7's AXI4 kernel into an F2 HBM2 + XDMA CL.)*
 
 ## The verification ladder
@@ -92,7 +92,7 @@ On real `f2.6xlarge` silicon, those 4,991 register accesses turn **27.9 µs** of
 **7.67 ms** of host wall time — a **275× gap**, predicted to within 1.6% from raw `peek`/`poke`
 microbenchmarks. That gap is the exact cost of drawing the coprocessor boundary at "one GEMV over
 AXI-Lite": per-op register offload loses to bulk DMA (`PCIS`/`PCIM` + HBM, which cuts wall time
-to 2.16 ms/tok in [Lab 8](../../labs/lab8_aws_f2/README.md)) and ultimately to keeping the entire decode step on
+to 2.16 ms/tok in [Lab 8](../../labs/lab08_aws_f2/README.md)) and ultimately to keeping the entire decode step on
 chip.
 
 ## Code map

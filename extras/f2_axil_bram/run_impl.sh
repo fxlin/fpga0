@@ -4,4 +4,4 @@
 # PART / PERIOD env vars: see common/run_impl.sh
 set -euo pipefail
 cd "$(dirname "$0")"
-../../common/run_impl.sh . llm_accel_axil "" rtl/llm_accel_axil.sv ../../labs/lab3_gemv/rtl/gemv_w4a8.sv
+../../common/run_impl.sh . llm_accel_axil "" rtl/llm_accel_axil.sv ../../labs/lab03_gemv/rtl/gemv_w4a8.sv

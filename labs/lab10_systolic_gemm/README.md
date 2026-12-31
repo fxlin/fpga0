@@ -279,8 +279,10 @@ On-board bit-exact benchmarks (`u50/bench_u50.py`, `G = 128`, `4.125 b/w`, 0 mis
   to `22.8%` at `T = 32` (`150.3 GOPS`) to **`48.6%`** at `T = 128` (**`320.6 GOPS`**) — all
   while consuming under **`1.40 GB/s`** of HBM2 weight bandwidth (`<10%` of 1 PC). Adding
   double-buffered `w_shadow` registers is the direct next step to approach the `659.5 GOPS` peak
-  at small `T` — implemented in **[Lab 10b (`labs/lab10b_mxu`)](../lab10b_mxu/README.md)**
-  (`358 MHz`, `624.9 GOPS` W4A8 / `602.2 GOPS` W8A8 on U50).
+  at small `T` — implemented in **[Lab 20 (`labs/lab20_mxu`)](../lab20_mxu/README.md)**
+  (`358 MHz`, `624.9 GOPS` W4A8 / `602.2 GOPS` W8A8 at `N = 32` on U50; **`250 MHz`, `2,040.0 GOPS`
+  HW / `1,981–1,983 GOPS` wall (`99.6%` peak) at `N = 64, USE_DSP = 1` on AWS EC2 F2** —
+  `agfi-0c611ff1328992c4d`, [docs/FINDINGS-2026-12-30-f2-n64-mxu.md](../../docs/FINDINGS-2026-12-30-f2-n64-mxu.md)).
 
 ### Post-route OOC implementation (Vivado 2025.2, Alveo U50 `xcu50-fsvh2104-2-e`, `akita-fpga-va`, 2026-12-29)
 

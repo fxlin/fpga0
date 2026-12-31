@@ -23,7 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LAB = HERE.parent
 ROOT = LAB.parents[1]
-FILES = [ROOT / "labs" / "lab3_gemv" / "rtl" / "gemv_w4a8.sv", LAB / "rtl" / "llm_accel_axil.sv",
+FILES = [ROOT / "labs" / "lab03_gemv" / "rtl" / "gemv_w4a8.sv", LAB / "rtl" / "llm_accel_axil.sv",
          HERE / "cl_llm_hookup.svh"]
 
 BLOCK = re.compile(r"[ \t]*always_comb\s+begin\b(?P<body>.*?)\bend\b[ \t]*\n", re.S)

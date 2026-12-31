@@ -1,5 +1,5 @@
 // Minimal stand-in for Vitis HLS's <hls_stream.h>, ONLY for running C simulation with plain
-// g++ on a machine without Vitis (see labs/lab6_hls_gemv/run_csim_gcc.sh).
+// g++ on a machine without Vitis (see labs/lab06_hls_gemv/run_csim_gcc.sh).
 // With Vitis installed, do not put this directory on the include path: the real header is used.
 //
 // In C simulation an hls::stream is just an unbounded FIFO. Functions in a DATAFLOW region run

@@ -155,7 +155,7 @@ host runtime (**XRT**, *Xilinx Runtime*) cannot directly address BRAM or URAM ar
 privately inside your kernel RTL — it can only allocate buffers (`pyxrt.bo`) and run PCIe DMA
 (`bo.sync()`) against **platform memory banks**, which are fixed, named memory endpoints wired by
 the platform's **AXI** interconnect to both PCIe DMA and your kernel's `m_axi_*` ports at link
-time (`v++ -l --config`, e.g., [u50_hbm.cfg](../labs/lab9_hbm_gemv/u50/u50_hbm.cfg)).
+time (`v++ -l --config`, e.g., [u50_hbm.cfg](../labs/lab09_hbm_gemv/u50/u50_hbm.cfg)).
 
 | Memory | Exposed to XRT host DMA? | Physical backing | Typical size (Alveo U50 / U55C) | Primary use |
 |---|---|---|---|---|
