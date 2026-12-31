@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 630" width="1060" height="630" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#0d9488"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#d97706"/>
+    </marker>
+    <marker id="arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <!-- Outer card -->
+  <rect x="1" y="1" width="1058" height="628" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="22" y="27" font-size="15.5" font-weight="700" fill="#0f172a">Lab 21 · N-Lane Vector Processing Unit (VPU) + Integrated MXU On-Chip Datapath</text>
+  <text x="22" y="45" font-size="10.8" fill="#475569">Closes the out_sram → act_sram loop on chip: RMSNorm, SwiGLU, Residual Add, RoPE, Causal Softmax &amp; Dynamic Per-Token Int8 Requantization (zero host round-trips)</text>
+
+  <!-- Top Control Bar -->
+  <rect x="22" y="58" width="1016" height="52" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.3"/>
+  <text x="36" y="77" font-size="11.2" font-weight="700" fill="#0f172a">On-Chip Command Buffer (cmd_sram: 512 × 256b, 4 BRAM36) + In-Order Sequencer (1 ap_start per block)</text>
+  <text x="36" y="96" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.2" fill="#334155">CMD_LOAD_CMDS (7) · CMD_RUN_SEQ (8) → DMA_{LOAD,STORE} · MXU_GEMM (W4/W8) · VPU_OP (DEQ, RMS, SWIGLU, ADD, ROPE, SOFTMAX)</text>
+
+  <line x1="530" y1="110" x2="530" y2="128" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4,2" marker-end="url(#arr-slate)"/>
+
+  <!-- On-Chip NPU Datapath Boundary -->
+  <rect x="22" y="130" width="1016" height="480" rx="10" fill="#fafbfc" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="6,4"/>
+  <text x="36" y="148" font-size="10.2" font-weight="700" fill="#475569">On-Chip NPU Datapath (npu_vpu_core · shared URAM288 scratchpads · tile-major (d_tiles, T, N) addressing)</text>
+
+  <!-- ==================== ROW 1: SHARED ON-CHIP SCRATCHPADS ==================== -->
+  <!-- HBM[1] I/O Staging -->
+  <rect x="52" y="164" width="150" height="84" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="127" y="186" font-size="11.2" font-weight="700" text-anchor="middle" fill="#0f172a">HBM[1] (m_axi_io)</text>
+  <text x="127" y="202" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.0" text-anchor="middle" fill="#334155">512b R/W Staging</text>
+  <text x="127" y="219" font-size="8.8" text-anchor="middle" fill="#475569">Load X, gamma once</text>
+  <text x="127" y="233" font-size="8.8" text-anchor="middle" fill="#475569">Idle during MLP/Attn!</text>
+
+  <!-- act_sram -->
+  <rect x="242" y="164" width="224" height="84" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+  <text x="354" y="185" font-size="11.3" font-weight="700" text-anchor="middle" fill="#1e3a8a">act_sram (4 × URAM288)</text>
+  <text x="354" y="202" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.1" text-anchor="middle" fill="#1d4ed8">4096 × 8N b  (128 KiB @ N=32)</text>
+  <text x="354" y="219" font-size="8.9" text-anchor="middle" fill="#1e40af">Symmetric int8 [−127, 127]</text>
+  <text x="354" y="234" font-size="8.6" text-anchor="middle" fill="#2563eb">Written by VPU Requant / Softmax</text>
+
+  <!-- out_sram -->
+  <rect x="514" y="164" width="268" height="84" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.6"/>
+  <text x="648" y="185" font-size="11.3" font-weight="700" text-anchor="middle" fill="#115e59">out_sram (22 × URAM288)</text>
+  <text x="648" y="202" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.1" text-anchor="middle" fill="#0f766e">4096 × 48N b  (768 KiB @ N=32)</text>
+  <text x="648" y="219" font-size="8.9" text-anchor="middle" fill="#134e4a">MXU int48 acc  &amp;  VPU Q7.8 int16 slots</text>
+  <text x="648" y="234" font-size="8.6" text-anchor="middle" fill="#0d9488">Shared read/write by MXU &amp; VPU (OREG)</text>
+
+  <!-- gamma_sram -->
+  <rect x="826" y="164" width="194" height="84" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="923" y="185" font-size="11.2" font-weight="700" text-anchor="middle" fill="#4c1d95">gamma_sram (BRAM)</text>
+  <text x="923" y="202" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.0" text-anchor="middle" fill="#6d28d9">512 × 16N b  (32 KiB)</text>
+  <text x="923" y="219" font-size="8.8" text-anchor="middle" fill="#5b21b6">RMSNorm γ (Q7.8)</text>
+  <text x="923" y="234" font-size="8.8" text-anchor="middle" fill="#5b21b6">RoPE cos/sin (Q1.14)</text>
+
+  <!-- HBM[1] <-> SRAMs horizontal arrow -->
+  <line x1="202" y1="206" x2="239" y2="206" stroke="#64748b" stroke-width="1.7" marker-end="url(#arr-slate)"/>
+
+  <!-- ==================== ROW 2 LEFT: LAB 20 MXU ENGINE ==================== -->
+  <rect x="52" y="300" width="414" height="176" rx="9" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.8"/>
+  <text x="259" y="322" font-size="11.8" font-weight="700" text-anchor="middle" fill="#312e81">MXU Engine (Lab 20 · mxu_engine + systolic_gemm)</text>
+  <text x="259" y="339" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.0" text-anchor="middle" fill="#4338ca">N × N DSP48E2 · DOUBLE_BUF_W=1 · PIPE_CTRL=1 · W4A8 &amp; W8A8</text>
+  <line x1="68" y1="349" x2="450" y2="349" stroke="#c7d2fe" stroke-width="1"/>
+  <text x="259" y="368" font-size="9.4" text-anchor="middle" fill="#3730a3">• Reads int8 X from act_sram[act_slot] (tile-major)</text>
+  <text x="259" y="386" font-size="9.4" text-anchor="middle" fill="#3730a3">• Streams W4A8 (Gate/Up/Down) or W8A8 (K, Vᵀ) from HBM[0]</text>
+  <text x="259" y="404" font-size="9.4" text-anchor="middle" fill="#3730a3">• N bottom-edge scale DSPs + 4-stage 48b RMW → out_sram[out_slot]</text>
+  <rect x="72" y="418" width="374" height="44" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="1.2"/>
+  <text x="259" y="436" font-size="9.6" font-weight="700" text-anchor="middle" fill="#92400e">HBM[0] (m_axi_w, 512b Read-Only via axi_rd_dma_512)</text>
+  <text x="259" y="452" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.6" text-anchor="middle" fill="#b45309">Packed W4A8 (4.125 b/w @ G=128) &amp; W8A8 (8.0 b/w) weight stream</text>
+
+  <!-- Arrow: act_sram -> MXU -->
+  <line x1="354" y1="248" x2="354" y2="297" stroke="#2563eb" stroke-width="2.0" marker-end="url(#arr-blue)"/>
+  <text x="362" y="277" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.8" font-weight="600" fill="#1d4ed8">in_a (8N b/cyc)</text>
+
+  <!-- Arrow: MXU -> out_sram (clean top-right exit, zero overlap!) -->
+  <path d="M 466 322 L 492 322 L 492 276 L 548 276 L 548 251" fill="none" stroke="#0d9488" stroke-width="2.0" marker-end="url(#arr-teal)"/>
+  <text x="542" y="268" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.6" font-weight="600" text-anchor="end" fill="#0f766e">int48 RMW</text>
+
+  <!-- ==================== ROW 2 RIGHT: LAB 21 VPU CORE ==================== -->
+  <rect x="514" y="300" width="506" height="292" rx="9" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.0"/>
+  <text x="767" y="322" font-size="12.0" font-weight="700" text-anchor="middle" fill="#4c1d95">VPU Core (Lab 21 · vpu_core · N Parallel Lanes)</text>
+  <text x="767" y="338" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.0" text-anchor="middle" fill="#6d28d9">Token-outer / tile-inner streaming pipeline · 0 floating-point units · bit-exact Q7.8</text>
+  <line x1="530" y1="347" x2="1004" y2="347" stroke="#ddd6fe" stroke-width="1"/>
+
+  <!-- Inside VPU: 4-Stage Lane Pipeline -->
+  <rect x="532" y="358" width="290" height="106" rx="7" fill="#ffffff" stroke="#8b5cf6" stroke-width="1.3"/>
+  <text x="677" y="376" font-size="10.4" font-weight="700" text-anchor="middle" fill="#5b21b6">Pipelined N-Lane Datapath (E0–E4)</text>
+  <text x="544" y="394" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.6" fill="#334155">• DEQUANT : int48 × eff_mul &gt;&gt;&gt; eff_rsh → Q7.8</text>
+  <text x="544" y="409" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.6" fill="#334155">• RMSNORM : ∑x² → rsqrt → x·rsqrt·γ → Q7.8</text>
+  <text x="544" y="424" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.6" fill="#334155">• SWIGLU  : SiLU_LUT(gate) × up &gt;&gt;&gt; 8 → Q7.8</text>
+  <text x="544" y="439" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.6" fill="#334155">• ADD/ROPE: sat_add | pairwise (cos, sin) Q1.14</text>
+  <text x="544" y="454" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.6" fill="#334155">• SOFTMAX : causal mask → exp_LUT → P [0..127]</text>
+
+  <!-- Inside VPU: 4 Shared 256x16b ROMs -->
+  <rect x="836" y="358" width="168" height="106" rx="7" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.3"/>
+  <text x="920" y="376" font-size="10.2" font-weight="700" text-anchor="middle" fill="#4c1d95">4 × 256×16b LUTs</text>
+  <text x="920" y="395" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.7" text-anchor="middle" fill="#5b21b6">silu_rom  (N lanes)</text>
+  <text x="920" y="411" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.7" text-anchor="middle" fill="#5b21b6">exp_rom   (N lanes)</text>
+  <text x="920" y="427" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.7" text-anchor="middle" fill="#5b21b6">rsqrt_rom (scalar)</text>
+  <text x="920" y="443" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.7" text-anchor="middle" fill="#5b21b6">rcp_rom   (scalar)</text>
+  <text x="920" y="457" font-size="8.0" text-anchor="middle" fill="#6d28d9">LZC-normalized (30–32b)</text>
+
+  <!-- Inside VPU: On-Chip Dynamic Scale & Unified Requant Tail -->
+  <rect x="532" y="476" width="234" height="100" rx="7" fill="#fef3c7" stroke="#d97706" stroke-width="1.3"/>
+  <text x="649" y="494" font-size="10.2" font-weight="700" text-anchor="middle" fill="#92400e">On-Chip tok_amax[256 × 16b]</text>
+  <text x="649" y="511" font-size="8.8" text-anchor="middle" fill="#78350f">Saves per-token absmax[t] on every</text>
+  <text x="649" y="525" font-size="8.8" text-anchor="middle" fill="#78350f">requant pass; dyn_scale_unit combines</text>
+  <text x="649" y="541" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" text-anchor="middle" fill="#b45309">(mul_q_static × tok_amax[t])</text>
+  <text x="649" y="556" font-size="8.6" text-anchor="middle" fill="#78350f">automatically in next DEQUANT</text>
+  <text x="649" y="569" font-size="8.4" font-weight="700" text-anchor="middle" fill="#92400e">→ Zero CPU scale round-trips!</text>
+
+  <rect x="778" y="476" width="226" height="104" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="1.3"/>
+  <text x="891" y="494" font-size="10.2" font-weight="700" text-anchor="middle" fill="#1e3a8a">Unified Requant / Normalize Tail</text>
+  <text x="891" y="511" font-size="8.8" text-anchor="middle" fill="#1e40af">Shared final pass for all 6 ops:</text>
+  <text x="891" y="527" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" text-anchor="middle" fill="#1d4ed8">clip_i8(val × rcp_m &gt;&gt;&gt; rcp_sh)</text>
+  <text x="891" y="544" font-size="8.8" text-anchor="middle" fill="#1e40af">• Ops 0–4: 127 / amax[t] → int8 X</text>
+  <text x="891" y="559" font-size="8.8" text-anchor="middle" fill="#1e40af">• Softmax: 127 / ∑exp → int8 P</text>
+  <text x="891" y="573" font-size="8.3" text-anchor="middle" fill="#2563eb">Writes directly into act_sram[act_dst]</text>
+
+  <!-- Arrows: out_sram <-> VPU -->
+  <line x1="628" y1="248" x2="628" y2="297" stroke="#0d9488" stroke-width="2.0" marker-end="url(#arr-teal)"/>
+  <text x="620" y="277" font-size="8.6" text-anchor="end" fill="#0f766e" font-weight="600">read in0/in1</text>
+  <line x1="726" y1="300" x2="726" y2="251" stroke="#0d9488" stroke-width="2.0" marker-end="url(#arr-teal)"/>
+  <text x="734" y="277" font-size="8.6" text-anchor="start" fill="#0f766e" font-weight="600">write Q7.8 / exp</text>
+
+  <!-- Arrow: gamma_sram -> VPU -->
+  <line x1="923" y1="248" x2="923" y2="297" stroke="#7c3aed" stroke-width="2.0" marker-end="url(#arr-violet)"/>
+  <text x="931" y="277" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.6" fill="#6d28d9">16N b/cyc</text>
+
+  <!-- Arrow: VPU Requant -> act_sram (routed cleanly via outer bottom-left gutter, ZERO crossings!) -->
+  <path d="M 514 584 L 492 584 L 492 597 L 36 597 L 36 274 L 284 274 L 284 251" fill="none" stroke="#2563eb" stroke-width="2.1" marker-end="url(#arr-blue)"/>
+  <text x="160" y="268" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5" font-weight="600" text-anchor="middle" fill="#1d4ed8">VPU int8 requant / Softmax P (8N b/cyc)</text>
+
+  <rect x="52" y="496" width="414" height="80" rx="7" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="259" y="514" font-size="10.0" font-weight="700" text-anchor="middle" fill="#1e3a8a">Closed On-Chip Transformer MLP Loop (0 HBM I/O!)</text>
+  <text x="259" y="532" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.4" text-anchor="middle" fill="#1d4ed8">1. RMSNorm + Req → act_sram   2. MXU Gate/Up (W4A8)</text>
+  <text x="259" y="547" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.4" text-anchor="middle" fill="#1d4ed8">3. Dyn Dequant + SwiGLU + Req 4. MXU Down → Deq + Add</text>
+  <text x="259" y="564" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.4" text-anchor="middle" fill="#4338ca">Attn: MXU Q@Kᵀ (W8) → VPU Softmax → MXU P@V (W8)</text>
+</svg>
