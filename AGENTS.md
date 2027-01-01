@@ -43,6 +43,9 @@ accurate and in sync with the code.
   - Sync before running: `rsync -a --exclude build/ --exclude sim_build/ --exclude .venv/ --exclude .git/ ./ ido@akita-fpga-va:/data00/scratch/ido/fpga0/`
   - Only **one** physical Alveo U50 card (`0000:41:00.1`): never run two `pyxrt` benchmarks concurrently; parallel `v++ -l` builds are fine (`JOBS=16` each).
   - U50 thermal limits (`~/u50mon.sh`, DS965): **`88 °C`** warning, `97 °C` critical, `107 °C` fatal cutoff. Keep `--max-temp 88` during soaks.
+- **Parallel design exploration (`akita-fpga-va` & AWS):**
+  - To experiment with alternative FPGA design options, it is OK to launch parallel synthesis / implementation sessions on `akita-fpga-va` (in separate build dirs under `/data00/scratch/ido/`) or launch additional AWS `fpga-dev` build instances.
+  - It is also OK to launch parallel AWS F2 (`fpga-run`) instances when needed.
 
 ---
 
